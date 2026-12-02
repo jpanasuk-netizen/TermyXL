@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::super::attention::AttentionPrefs;
 use super::super::signal_weights::{Guardrails, parse_signal_counts};
 
 pub const OPERATOR_FILE: &str = "viral_equation.json";
@@ -649,6 +650,8 @@ pub struct OperatorBook {
     pub weekly_ok: bool,
     #[serde(default)]
     pub guardrails: Guardrails,
+    #[serde(default)]
+    pub attention: AttentionPrefs,
     /// Counts the person typed for the reference-weight calculator. Not analytics.
     #[serde(default)]
     pub weight_counts: String,
@@ -1237,6 +1240,16 @@ impl OperatorBook {
             return Err("The winner has to be one of this Sunday's measured posts.".into());
         }
         slot.winner_url = url.to_string();
+        Ok(())
+    }
+
+    pub fn set_big_idea(&mut self, raw: &str) -> Result<(), String> {
+        let text = raw.trim();
+        if text.is_empty() {
+            self.attention.big_idea.clear();
+            return Ok(());
+        }
+        self.attention.big_idea = clean(text)?;
         Ok(())
     }
 

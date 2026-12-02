@@ -5,6 +5,7 @@
 //! write a fixture success. Publishing stays on the existing confirm path.
 
 mod agents;
+mod attention;
 mod autoscroll;
 mod brand_playbook;
 mod cards;
@@ -36,6 +37,7 @@ mod take_steer;
 mod takes;
 mod viral_hooks;
 
+pub use attention::*;
 pub use agents::{
     AgentPane, DraftRoute, HERMES_BASE, HERMES_HEALTH_PATH, HERMES_MODEL, HERMES_VYCE_LABEL,
     HermesAuth, Launch, PromptCli, VYCE_DIRECT_BASE, VYCE_LABEL, VYCE_MODEL,

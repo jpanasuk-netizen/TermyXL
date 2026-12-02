@@ -15,6 +15,7 @@ The browser desk at `http://127.0.0.1:3489/` is a separate local app. This add-o
 - Read saved reports. A failed or empty run does not write a new one, and it does not label an old report as fresh.
 - Run the Equation tab: channels, a 10-account watchlist, 3× outliers with real links and numbers, angles, packaging, a presentation check, a team audit, and a Sunday review. Measured results stay in their own block. Guesses stay under GUESSES. The tab drafts only. It does not post, reply, DM, like, or follow, and it does not fill in a missing count.
 - Read the @benmathew 1 Dec 2026 signal weights on that same tab, in Create Post, on drafts, and on Replies. They are reference weights, not your analytics. The four pre-post questions and the anti-slop flags do not block a draft.
+- Read the @VibeMarketer_ 1 Dec 2026 attention principles on the Equation tab, in Create Post, and on the hook check. The study figures stay labeled as those studies' results. A face or a gaze counts only when you say the image has it.
 
 Run, inspect, and draft preparation do not publish. A draft is stored in the existing Termy X draft file. Sending still goes through X compose, or `termy-xcli publish <id>`, and still requires you to confirm. If saving the draft file fails, the text stays in the Draft surface.
 

@@ -600,6 +600,17 @@ impl TrendsDesk {
             &s.editor.text,
             &self.op.book.guardrails,
         );
+        let image_words = self
+            .op
+            .book
+            .active()
+            .map(|package| package.image_words.clone())
+            .unwrap_or_default();
+        let attention_line = termy_x::trends_desk::attention_summary(
+            &s.editor.text,
+            &image_words,
+            &self.op.book.attention,
+        );
         let caret = s.editor.caret;
         let editing_body = self.field == Some(Field::StudioBody);
 
@@ -872,6 +883,13 @@ impl TrendsDesk {
                     .text_color(rgb(AC_GOLD))
                     .whitespace_normal()
                     .child(signal_line),
+            )
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(rgb(AC_CYAN))
+                    .whitespace_normal()
+                    .child(attention_line),
             );
         for tip in &quality.tips {
             coach = coach.child(

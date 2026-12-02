@@ -42,6 +42,7 @@ pub(crate) enum OpTarget {
     Measured,
     Guess,
     WeightCounts,
+    BigIdea,
 }
 
 impl OpTarget {
@@ -71,6 +72,7 @@ impl OpTarget {
             Self::Measured => "Measured post",
             Self::Guess => "Guess",
             Self::WeightCounts => "Reference counts",
+            Self::BigIdea => "One big idea",
         }
     }
 }
@@ -270,6 +272,10 @@ impl TrendsDesk {
             OpTarget::WeightCounts => {
                 self.op.book.set_weight_counts(text)?;
                 Ok("Reference counts saved. They are not your X analytics.".into())
+            }
+            OpTarget::BigIdea => {
+                self.op.book.set_big_idea(text)?;
+                Ok("Big idea saved. Repeat it. Nothing was posted.".into())
             }
         }
     }

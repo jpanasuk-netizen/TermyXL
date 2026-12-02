@@ -5,9 +5,10 @@ use gpui_kit::{
 };
 use termy_x::trends_desk::{
     BENMATHEW_SOURCE, BENMATHEW_URL, EQUATION, FormatSlot, Guardrails, Presentation, SCALE_LINE,
-    Signal, Triggers, WATCHLIST_MIN, angle_line, channel_plan, context_line, matching_map_topic,
-    operator_columns_for_width, operator_status, package_report, parse_signal_counts,
-    presentation_read, reference_score, review_split, slop_summary, step_marks, takeaway,
+    Signal, Triggers, VIBE_URL, WATCHLIST_MIN, angle_line, attention_read, channel_plan,
+    context_line, matching_map_topic, operator_columns_for_width, operator_status, package_report,
+    parse_signal_counts, presentation_read, reference_score, review_split, slop_summary,
+    step_marks, takeaway,
 };
 
 use super::super::design::*;
@@ -101,6 +102,7 @@ impl TrendsDesk {
             }))
             .child(self.op_box(cx))
             .child(self.op_weights(cx))
+            .child(self.op_attention(cx))
             .child(marks)
             .child(
                 div()
@@ -220,6 +222,111 @@ impl TrendsDesk {
             .child(video)
             .child(muted(slop_summary(&draft)));
         block.into_any_element()
+    }
+
+    fn op_attention(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        let image = self
+            .op
+            .book
+            .active()
+            .map(|package| package.image_words.clone())
+            .unwrap_or_default();
+        let draft = self
+            .op
+            .book
+            .active()
+            .map(|package| package.draft.clone())
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or_else(|| self.studio.editor.text.clone());
+        let read = attention_read(&draft, &image, &self.op.book.attention);
+        let mut chips = div().flex().flex_wrap().gap(px(6.0));
+        for cue in &read.cues {
+            chips = chips.child(
+                div()
+                    .px(px(8.0))
+                    .py(px(4.0))
+                    .rounded(px(8.0))
+                    .bg(rgb(BG_INPUT))
+                    .text_size(px(12.0))
+                    .text_color(rgb(if cue.hit { AC_OK } else { TX_SECONDARY }))
+                    .child(format!(
+                        "{} {} · {}",
+                        if cue.hit { "✓" } else { "○" },
+                        cue.title,
+                        termy_x::trends_desk::STUDIES
+                            .iter()
+                            .find(|study| study.index == cue.study)
+                            .map(|study| study.steal)
+                            .unwrap_or("")
+                    )),
+            );
+        }
+        let face = self.op.book.attention.face_in_image;
+        let gaze = self.op.book.attention.gaze_at_headline;
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .p(px(10.0))
+            .rounded(px(10.0))
+            .bg(rgb(BG_CARD))
+            .border_1()
+            .border_color(rgb(BD_FOCUS))
+            .child(heading("Attention · @VibeMarketer_ · 1 Dec 2026"))
+            .child(muted(read.summary.clone()))
+            .child(chips)
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(6.0))
+                    .child(button(
+                        "desk-op-big-idea",
+                        format!("One big idea: {}", shown(&self.op.book.attention.big_idea)),
+                        self.op.target == OpTarget::BigIdea,
+                        cx.listener(|this, _, _, cx| {
+                            this.op_use(OpTarget::BigIdea);
+                            cx.notify();
+                        }),
+                    ))
+                    .child(button(
+                        "desk-op-face",
+                        "Face is in the image",
+                        face,
+                        cx.listener(|this, _, _, cx| {
+                            this.op.book.attention.face_in_image =
+                                !this.op.book.attention.face_in_image;
+                            this.op.note =
+                                "Face toggle saved. The desk cannot see the image, and the +38% is Bakhshi 2014, not your likes.".into();
+                            this.save_operator_file();
+                            cx.notify();
+                        }),
+                    ))
+                    .child(button(
+                        "desk-op-gaze",
+                        "Face looks at the headline",
+                        gaze,
+                        cx.listener(|this, _, _, cx| {
+                            this.op.book.attention.gaze_at_headline =
+                                !this.op.book.attention.gaze_at_headline;
+                            this.op.note =
+                                "Gaze toggle saved. That is your say, not an eye-tracker.".into();
+                            this.save_operator_file();
+                            cx.notify();
+                        }),
+                    ))
+                    .child(button(
+                        "desk-op-vibe-source",
+                        "Open the source post",
+                        false,
+                        cx.listener(|this, _, _, cx| {
+                            let _ = webbrowser::open(VIBE_URL);
+                            this.op.note = "Opened the @VibeMarketer_ source post.".into();
+                            cx.notify();
+                        }),
+                    )),
+            )
+            .into_any_element()
     }
 
     fn op_box(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {

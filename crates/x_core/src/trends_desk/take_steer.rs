@@ -83,9 +83,7 @@ pub fn cached_analysis(post_id: &str) -> Option<PostAnalysis> {
 }
 
 pub fn cached_why_popping(post_id: &str) -> String {
-    cached_analysis(post_id)
-        .map(|analysis| why_popping_line(&analysis))
-        .unwrap_or_default()
+    cached_analysis(post_id).map_or(String::new(), |analysis| why_popping_line(&analysis))
 }
 
 fn cache_put(post_id: &str, analysis: PostAnalysis) {

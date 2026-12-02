@@ -264,6 +264,9 @@ mod tests {
         progress.toggle(9, 5);
         save_playbook(dir.path(), &progress).unwrap();
         assert_eq!(load_playbook(dir.path()), progress);
-        assert_eq!(load_playbook(&dir.path().join("missing")), PlaybookProgress::default());
+        assert_eq!(
+            load_playbook(&dir.path().join("missing")),
+            PlaybookProgress::default()
+        );
     }
 }

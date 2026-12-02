@@ -61,13 +61,25 @@ impl PostMethod {
 
     pub fn short_help(self) -> &'static str {
         match self {
-            Self::Auto => "Combines your Content Map audience + strong opening hook + scannable lines.",
-            Self::DanKoe => "Problem or desire opener, curiosity gap, contrast flip, crisp promise, short lines.",
-            Self::Contrarian => "1 sharp belief most people get wrong + concrete reasoning anyone can test.",
-            Self::ShortOpener => "Smidstrup style: under 15 words or a punchy question that sparks real replies.",
-            Self::WinnerRemix => "Keeps the structure/rhythm of a proven winner and rewrites it for your topic.",
+            Self::Auto => {
+                "Combines your Content Map audience + strong opening hook + scannable lines."
+            }
+            Self::DanKoe => {
+                "Problem or desire opener, curiosity gap, contrast flip, crisp promise, short lines."
+            }
+            Self::Contrarian => {
+                "1 sharp belief most people get wrong + concrete reasoning anyone can test."
+            }
+            Self::ShortOpener => {
+                "Smidstrup style: under 15 words or a punchy question that sparks real replies."
+            }
+            Self::WinnerRemix => {
+                "Keeps the structure/rhythm of a proven winner and rewrites it for your topic."
+            }
             Self::QuoteTake => "Sharp commentary built to pair with a source tweet or trend link.",
-            Self::Thread => "3-5 connected tweets separated by --- lines: strong hook, steps, takeaway.",
+            Self::Thread => {
+                "3-5 connected tweets separated by --- lines: strong hook, steps, takeaway."
+            }
         }
     }
 
@@ -207,7 +219,11 @@ pub fn studio_sharpen_prompt(
     is_thread: bool,
     tone: &str,
 ) -> String {
-    let tone = if tone.trim().is_empty() { "Smart" } else { tone.trim() };
+    let tone = if tone.trim().is_empty() {
+        "Smart"
+    } else {
+        tone.trim()
+    };
     let rule = if is_thread || method == PostMethod::Thread {
         "Tighten every tweet in this thread while preserving --- separators: cut fluff words, punch up tweet 1 hook, keep every tweet under 260 characters. Output ONLY the refined thread separated by ---."
     } else {
@@ -318,10 +334,10 @@ fn contains_placeholder_bracket(text: &str) -> bool {
         match ch {
             '[' => start = Some(idx),
             ']' => {
-                if let Some(s) = start.take() {
-                    if idx.saturating_sub(s) >= 3 {
-                        return true;
-                    }
+                if let Some(s) = start.take()
+                    && idx.saturating_sub(s) >= 3
+                {
+                    return true;
                 }
             }
             '\n' => start = None,
@@ -342,7 +358,7 @@ pub fn analyze_post_quality(text: &str, thread: bool) -> StudioQuality {
     };
     let part_counts: Vec<usize> = parts_vec.iter().map(|part| char_count(part)).collect();
     let max_part_chars = part_counts.iter().copied().max().unwrap_or(0);
-    let first_part = parts_vec.first().map(String::as_str).unwrap_or(trimmed);
+    let first_part = parts_vec.first().map_or(trimmed, String::as_str);
     let chars = char_count(trimmed);
     let words = word_count(first_part);
     let short_opener = words > 0 && words <= SHORT_POST_WORDS;
@@ -362,7 +378,9 @@ pub fn analyze_post_quality(text: &str, thread: bool) -> StudioQuality {
         tips.push("Pick an angle above or start typing — aim for 1 crisp idea.".into());
     } else {
         if has_brackets {
-            tips.push("Replace [bracketed] placeholders with your real details before posting.".into());
+            tips.push(
+                "Replace [bracketed] placeholders with your real details before posting.".into(),
+            );
         }
         if over_limit {
             if thread {
@@ -378,10 +396,11 @@ pub fn analyze_post_quality(text: &str, thread: bool) -> StudioQuality {
         if !short_lines {
             tips.push("Break dense text into 2-4 short mobile lines for easier reading.".into());
         }
-        if !dan_koe.ready() && !invites_reply {
-            if let Some(first_missing) = dan_koe.missing().first() {
-                tips.push(format!("Line 1 tip: {}", first_missing.hint()));
-            }
+        if !dan_koe.ready()
+            && !invites_reply
+            && let Some(first_missing) = dan_koe.missing().first()
+        {
+            tips.push(format!("Line 1 tip: {}", first_missing.hint()));
         }
     }
 
@@ -512,8 +531,8 @@ pub fn hook_row_label(id: Option<u8>) -> String {
 
 pub fn run_plain_prompt_with_provider(
     provider: super::TakeProvider,
-    config: &crate::config::XConfig,
-    http: &dyn crate::io::Http,
+    _config: &crate::config::XConfig,
+    _http: &dyn crate::io::Http,
     prompt: &str,
     job_id: &str,
 ) -> Result<String, String> {

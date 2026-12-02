@@ -22,7 +22,10 @@ use termy_x::trends_desk::{
 pub(crate) fn done_ids_urls(
     pack: &termy_x::trends_desk::PackFile,
     takes: &std::collections::HashMap<String, termy_x::trends_desk::TakeDraft>,
-) -> (std::collections::HashSet<String>, std::collections::HashSet<String>) {
+) -> (
+    std::collections::HashSet<String>,
+    std::collections::HashSet<String>,
+) {
     let mut ids = std::collections::HashSet::new();
     let mut urls = std::collections::HashSet::new();
     for mark in &pack.receipts {
@@ -76,12 +79,9 @@ impl TrendsDesk {
             .iter_mut()
             .find(|column| column.topic.id == topic_id)
         {
-            let (moved, kept): (Vec<_>, Vec<_>) =
-                std::mem::take(&mut column.view.posts)
-                    .into_iter()
-                    .partition(|post| {
-                        done_ids.contains(&post.id) || done_urls.contains(&post.url)
-                    });
+            let (moved, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut column.view.posts)
+                .into_iter()
+                .partition(|post| done_ids.contains(&post.id) || done_urls.contains(&post.url));
             column.view.posts = kept;
             done = moved;
             query = column.topic.desc.clone();

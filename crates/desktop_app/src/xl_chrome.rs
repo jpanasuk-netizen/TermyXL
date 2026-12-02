@@ -89,7 +89,10 @@ mod tests {
         );
         assert!(args.iter().any(|arg| arg == "--no-first-run"));
         assert!(args.iter().any(|arg| arg == "--start-minimized"));
-        assert!(args.iter().any(|arg| arg == "--window-position=-32000,-32000"));
+        assert!(
+            args.iter()
+                .any(|arg| arg == "--window-position=-32000,-32000")
+        );
         assert!(!args.iter().any(|arg| arg == "--new-window"));
     }
 }

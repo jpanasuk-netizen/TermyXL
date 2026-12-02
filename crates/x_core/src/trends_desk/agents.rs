@@ -530,7 +530,7 @@ fn model_ids(body: &str) -> Vec<String> {
     value
         .pointer("/data")
         .and_then(|item| item.as_array())
-        .map(|rows| {
+        .map_or_else(Vec::new, |rows| {
             rows.iter()
                 .filter_map(|row| row.get("id").and_then(|id| id.as_str()))
                 .map(str::trim)
@@ -538,7 +538,6 @@ fn model_ids(body: &str) -> Vec<String> {
                 .map(str::to_string)
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 pub fn hermes_health_request(base: &str) -> HttpRequest {
@@ -1116,8 +1115,9 @@ impl AgentPane {
             .rev()
             .map(str::trim)
             .find(|line| line.starts_with('>'))
-            .map(|line| line.trim_start_matches('>').trim().to_string())
-            .unwrap_or_default()
+            .map_or(String::new(), |line| {
+                line.trim_start_matches('>').trim().to_string()
+            })
     }
 }
 

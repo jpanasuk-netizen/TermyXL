@@ -395,9 +395,10 @@ impl TrendsDesk {
         }
         let (done_ids, done_urls) = crate::xl_pack::done_ids_urls(&desk.pack, &desk.takes);
         for column in &mut desk.columns {
-            column.view.posts.retain(|post| {
-                !done_ids.contains(&post.id) && !done_urls.contains(&post.url)
-            });
+            column
+                .view
+                .posts
+                .retain(|post| !done_ids.contains(&post.id) && !done_urls.contains(&post.url));
         }
         desk
     }
@@ -665,9 +666,10 @@ impl TrendsDesk {
                 self.action_note = DESK_SETUP_PROMPT.into();
             }
             if outcome.kind == OutcomeKind::Fresh {
-                column.view.posts.retain(|post| {
-                    !done_ids.contains(&post.id) && !done_urls.contains(&post.url)
-                });
+                column
+                    .view
+                    .posts
+                    .retain(|post| !done_ids.contains(&post.id) && !done_urls.contains(&post.url));
                 let now = termy_x::time::unix_now();
                 termy_x::trends_desk::db::save_posts(&self.data_root, &column.view.posts, now);
                 termy_x::trends_desk::db::save_run(
@@ -1399,10 +1401,10 @@ mod xl_agents;
 mod xl_autoscroll;
 #[path = "../xl_loop.rs"]
 mod xl_loop;
-#[path = "../xl_operator.rs"]
-mod xl_operator;
 #[path = "../xl_media.rs"]
 mod xl_media;
+#[path = "../xl_operator.rs"]
+mod xl_operator;
 #[path = "../xl_post_studio.rs"]
 mod xl_post_studio;
 pub(crate) use chrome::{HintView, button, page_button};

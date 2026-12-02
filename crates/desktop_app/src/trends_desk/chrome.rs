@@ -849,7 +849,8 @@ impl TrendsDesk {
                             this.settings.every_minutes = next;
                             this.save_pack_file();
                             let _ = this.store.save_settings(&this.settings);
-                            this.action_note = format!("Auto-refresh interval set to every {next} minutes.");
+                            this.action_note =
+                                format!("Auto-refresh interval set to every {next} minutes.");
                             cx.notify();
                         }),
                     )),

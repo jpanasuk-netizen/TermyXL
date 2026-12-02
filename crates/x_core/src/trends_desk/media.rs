@@ -139,7 +139,7 @@ fn name_of(value: &Value) -> String {
             return text.trim().to_string();
         }
     }
-    value.get("user").map(name_of).unwrap_or_default()
+    value.get("user").map_or(String::new(), name_of)
 }
 
 fn text_of(value: &Value) -> String {

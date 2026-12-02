@@ -78,7 +78,7 @@ fn channels_keep_two_primaries_and_name_real_gaps() {
 #[test]
 fn outliers_need_a_watched_account_a_link_and_a_real_3x_median() {
     let watchlist = vec![watch("ada")];
-    let rows = vec![
+    let rows = [
         post("1", "ada", 10, 0, 0),
         post("2", "ada", 20, 0, 0),
         post("3", "ada", 90, 0, 0),

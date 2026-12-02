@@ -937,6 +937,7 @@ impl Http for UreqHttp {
 /// Follow a short link's redirects to its real destination (e.g. `t.co/…` →
 /// `x.com/i/article/…`). Used to expand links in desk post text. Best effort:
 /// returns `None` on any error and never panics.
+#[allow(clippy::result_large_err)]
 pub fn resolve_redirect(url: &str) -> Option<String> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return None;

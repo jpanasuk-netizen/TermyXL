@@ -37,7 +37,6 @@ mod take_steer;
 mod takes;
 mod viral_hooks;
 
-pub use attention::*;
 pub use agents::{
     AgentPane, DraftRoute, HERMES_BASE, HERMES_HEALTH_PATH, HERMES_MODEL, HERMES_VYCE_LABEL,
     HermesAuth, Launch, PromptCli, VYCE_DIRECT_BASE, VYCE_LABEL, VYCE_MODEL,
@@ -49,10 +48,15 @@ pub use agents::{
     variants_from_draft, vyce_auth, vyce_complete, vyce_direct_auth, vyce_request,
     write_hermes_settings,
 };
+pub use attention::*;
 pub use autoscroll::{
     AutoScroll, DEAD_ZONE, HOLD_MOVE, MARKER_SIZE, PANE_AGENT, PANE_BOARD, PANE_BODY, PANE_FEED,
     PANE_LINK, PANE_ROOT, SPEED_PER_PX, TICK_MS, WHEEL_LINE_PX, clamp_offset, pane_ids,
     wheel_delta,
+};
+pub use brand_playbook::{
+    BRAND_PLAYBOOK, PLAYBOOK_FILE, PlaybookProgress, PlaybookStep, load_playbook, playbook_file,
+    playbook_status_line, save_playbook,
 };
 pub use cards::{
     COMPANION_HEIGHT, COMPANION_WIDTH, DOCK_WIDTH, DRAFTING_PLACEHOLDER, DeskFrame, EditPopout,
@@ -73,8 +77,6 @@ pub use carousel::{
     handle_from_status, indicator, next_providers, run_take_fallback, slide,
 };
 pub use dankoe::*;
-pub use operator::*;
-pub use signal_weights::*;
 pub use desk_cmd::{
     find_cached_post, list_drafts, queue_reply, save_draft, search_subject, takes_for_tweet,
     topic_by_subject,
@@ -119,6 +121,7 @@ pub use media::{
     media_cache_dir, media_click, play_badge, player_origin, preview_url, quoted_from_post,
     read_cached, tile_grid, write_cached,
 };
+pub use operator::*;
 pub use pack::{
     CardFilter, ComposerRead, DeskKey, HitItem, PAGE_BAR_H, PAGE_BAR_HIT, POSTED_BORDER_PX,
     PackFile, PostFace, ReplyMark, SavedTake, SearchEdit, TakeTone, append_take_draft,
@@ -135,11 +138,13 @@ pub use pack::{
 pub use parse::{
     ParseError, as_post_list, parse_json_blob, posts_from_stdout, unwrap_opencli_data,
 };
+pub use post_studio::*;
 pub use retry::{
     RETRY_BACKOFF, VYCE_RETRYING, bind_retry_notice, flatten_error, is_retryable, retry_result,
     vyce_busy_line,
 };
 pub use sent::{chicago_offset_secs, chicago_ymd, sent_today_and_total};
+pub use signal_weights::*;
 pub use snap::{
     SeenWindow, Snap, SnapSource, WindowRect, WriteGate, XlArea, area_gate, attach_plan,
     clamp_outer, is_termy_x_title, pick_termy_host, snap_beside, snap_tracked, termy_areas,
@@ -170,11 +175,6 @@ pub use takes::{
     run_take_chain_with, settle_variants, specific_transport_error, take_chain_order, take_spawns,
     takes_halted, verify_status, with_grok_stub,
 };
-pub use brand_playbook::{
-    BRAND_PLAYBOOK, PLAYBOOK_FILE, PlaybookProgress, PlaybookStep, load_playbook, playbook_file,
-    playbook_status_line, save_playbook,
-};
-pub use post_studio::*;
 pub use viral_hooks::{
     HookGuard, VIRAL_HOOKS, ViralHook, active_take_hook, bind_take_hook, bind_take_hook_for_post,
     hook_by_id, hook_catalog_brief, hook_pattern_report, hook_picks_msg, hook_prompt_line,

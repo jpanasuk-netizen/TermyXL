@@ -198,9 +198,7 @@ impl VaultEntry {
             reposts: post.reposts,
             replies: post.replies,
             views: post.views,
-            why_flagged: flag
-                .map(|flag| flag.label(&post.author))
-                .unwrap_or_default(),
+            why_flagged: flag.map_or(String::new(), |flag| flag.label(&post.author)),
             reasons: rule_reasons(post, flag),
             reasons_by: "rules".into(),
             saved_at: now,

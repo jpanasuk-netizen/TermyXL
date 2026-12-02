@@ -3,10 +3,10 @@
 //! Searches go through the existing command runner as an argument vector.
 //! There is no shell, no `x.exe`, no paid API, and no mock-fixture success.
 
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -437,12 +437,7 @@ fn run_opencli_bg_json(
     budget: Duration,
 ) -> Result<String, String> {
     let profile = desk_profile();
-    let output = runner.run_env(
-        bin,
-        args,
-        &[("OPENCLI_PROFILE", profile.as_str())],
-        budget,
-    )?;
+    let output = runner.run_env(bin, args, &[("OPENCLI_PROFILE", profile.as_str())], budget)?;
     if output.status != 0 {
         let combined = format!("{}\n{}", output.stdout, output.stderr);
         return Err(shorten(&redact_secrets(&humanize_error(&combined))));
@@ -462,7 +457,10 @@ fn post_status_url_from_stdout(stdout: &str) -> Option<String> {
     let value = super::parse::parse_json_blob(stdout).ok()?;
     let data = super::parse::unwrap_opencli_data(value).ok()?;
     let node = data.get("data").unwrap_or(&data);
-    let node = node.as_array().and_then(|rows| rows.first()).unwrap_or(node);
+    let node = node
+        .as_array()
+        .and_then(|rows| rows.first())
+        .unwrap_or(node);
     if let Some(url) = node.get("url").and_then(|item| item.as_str())
         && url.starts_with("http")
     {
@@ -1038,7 +1036,10 @@ mod tests {
         let (_program, args) = &calls[0];
         assert_eq!(args[0], "twitter");
         assert_eq!(args[1], "search");
-        assert!(args.windows(2).any(|pair| pair == ["--window", "background"]));
+        assert!(
+            args.windows(2)
+                .any(|pair| pair == ["--window", "background"])
+        );
     }
 
     #[test]
@@ -1047,7 +1048,10 @@ mod tests {
             short_links("read more https://t.co/XyZ. and https://t.co/XyZ"),
             vec!["https://t.co/XyZ"]
         );
-        assert_eq!(short_links("see (https://t.co/AbC)"), vec!["https://t.co/AbC"]);
+        assert_eq!(
+            short_links("see (https://t.co/AbC)"),
+            vec!["https://t.co/AbC"]
+        );
         assert!(short_links("https://example.com/x and x.com/y").is_empty());
         assert!(short_links("no links here").is_empty());
     }

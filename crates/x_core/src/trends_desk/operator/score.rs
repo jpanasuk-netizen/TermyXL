@@ -482,7 +482,7 @@ pub fn review_split(review: &WeeklyReview) -> ReviewSplit {
         text
     };
     ReviewSplit {
-        winner_url: winner.map(|post| post.url.clone()).unwrap_or_default(),
+        winner_url: winner.map_or(String::new(), |post| post.url.clone()),
         average,
         measured,
         guesses,
@@ -554,14 +554,12 @@ pub fn fill_versions(book: &mut OperatorBook, review: usize) -> Result<(), Strin
         .posts
         .iter()
         .find(|post| post.url == split.winner_url)
-        .map(|post| post.topic.clone())
-        .unwrap_or_default();
+        .map_or(String::new(), |post| post.topic.clone());
     let package_id = book.reviews[review]
         .posts
         .iter()
         .find(|post| post.url == split.winner_url)
-        .map(|post| post.package_id.clone())
-        .unwrap_or_default();
+        .map_or(String::new(), |post| post.package_id.clone());
     let versions = {
         let package = book
             .packages

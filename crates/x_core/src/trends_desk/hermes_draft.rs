@@ -80,7 +80,7 @@ pub fn hermes_plain_prompt(
     let request = plan_hermes_draft(&auth, prompt)?;
     let route = DraftRoute::Hermes {
         request,
-        secret: auth.key.clone(),
+        secret: auth.key,
     };
     let text = execute_draft(route, &UnusedCli, http)?;
     let text = text.trim().to_string();

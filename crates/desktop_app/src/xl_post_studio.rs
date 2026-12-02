@@ -85,7 +85,10 @@ fn studio_clip(text: &str, max: usize) -> String {
     if flat.chars().count() <= max {
         flat
     } else {
-        format!("{}…", flat.chars().take(max.saturating_sub(1)).collect::<String>())
+        format!(
+            "{}…",
+            flat.chars().take(max.saturating_sub(1)).collect::<String>()
+        )
     }
 }
 
@@ -144,7 +147,13 @@ impl TrendsDesk {
         }
     }
 
-    pub(crate) fn open_studio_from_idea(&mut self, t: usize, s: usize, i: usize, cx: &mut Context<Self>) {
+    pub(crate) fn open_studio_from_idea(
+        &mut self,
+        t: usize,
+        s: usize,
+        i: usize,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(topic) = self.dk.map.topics.get(t)
             && let Some(sub) = topic.subtopics.get(s)
             && let Some(idea) = sub.ideas.get(i)
@@ -155,7 +164,10 @@ impl TrendsDesk {
             self.studio.quote_url.clear();
             self.studio.confirm_publish = false;
             self.studio.published_url = None;
-            self.studio.status = format!("Loaded Content Map idea into Studio ({} › {}).", topic.name, sub.name);
+            self.studio.status = format!(
+                "Loaded Content Map idea into Studio ({} › {}).",
+                topic.name, sub.name
+            );
             self.surface = Surface::PostStudio;
             cx.notify();
         }
@@ -184,7 +196,10 @@ impl TrendsDesk {
         self.studio.quote_url.clear();
         self.studio.confirm_publish = false;
         self.studio.published_url = None;
-        self.studio.status = format!("Loaded @{} winner to remix cleanly into your own words.", entry.author.trim_start_matches('@'));
+        self.studio.status = format!(
+            "Loaded @{} winner to remix cleanly into your own words.",
+            entry.author.trim_start_matches('@')
+        );
         self.surface = Surface::PostStudio;
         cx.notify();
     }
@@ -280,7 +295,8 @@ impl TrendsDesk {
             && req.idea.trim().is_empty()
             && req.notes.trim().is_empty()
         {
-            self.studio.status = "Add a Topic, Idea, or Notes (or pick one from Content Map) first.".into();
+            self.studio.status =
+                "Add a Topic, Idea, or Notes (or pick one from Content Map) first.".into();
             cx.notify();
             return;
         }
@@ -372,18 +388,24 @@ impl TrendsDesk {
             cx.notify();
             return;
         }
-        let label = if !self.studio.topic.trim().is_empty() && !self.studio.subtopic.trim().is_empty() {
-            format!("Studio · {} › {}", self.studio.topic.trim(), self.studio.subtopic.trim())
-        } else {
-            format!("Studio · {}", self.studio.method.label())
-        };
+        let label =
+            if !self.studio.topic.trim().is_empty() && !self.studio.subtopic.trim().is_empty() {
+                format!(
+                    "Studio · {} › {}",
+                    self.studio.topic.trim(),
+                    self.studio.subtopic.trim()
+                )
+            } else {
+                format!("Studio · {}", self.studio.method.label())
+            };
         let draft = termy_x::model::Draft {
             id: termy_x::drafts::new_id(),
             text: body,
             tone: Some(label),
             source: "termy-xl-studio".into(),
             created_at: termy_x::drafts::timestamp(),
-            reply_to: (!self.studio.quote_url.trim().is_empty()).then(|| self.studio.quote_url.clone()),
+            reply_to: (!self.studio.quote_url.trim().is_empty())
+                .then(|| self.studio.quote_url.clone()),
         };
         let id = draft.id.clone();
         match termy_x::drafts::upsert_drafts(&path, vec![draft]) {
@@ -456,8 +478,8 @@ impl TrendsDesk {
             return;
         }
         let body = self.studio.editor.text.trim().to_string();
-        let is_thread = self.studio.method.is_thread()
-            || body.lines().any(|line| line.trim() == "---");
+        let is_thread =
+            self.studio.method.is_thread() || body.lines().any(|line| line.trim() == "---");
         let quality = analyze_post_quality(&body, is_thread);
         if body.is_empty() {
             self.studio.status = "Write a post before publishing. Nothing was posted.".into();
@@ -479,7 +501,10 @@ impl TrendsDesk {
             self.studio.status = if quality.has_brackets {
                 "Notice: [bracketed] text detected! Replace placeholders or click 'Confirm Publish Now' if intentional.".into()
             } else if is_thread {
-                format!("Ready to post a {}-part thread to X. Click 'Confirm Publish Now' to send.", quality.parts)
+                format!(
+                    "Ready to post a {}-part thread to X. Click 'Confirm Publish Now' to send.",
+                    quality.parts
+                )
             } else {
                 "Ready to post to X via OpenCLI. Click 'Confirm Publish Now' to send live.".into()
             };
@@ -591,15 +616,13 @@ impl TrendsDesk {
 
     pub(crate) fn studio_view(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let s = &self.studio;
-        let is_thread = s.method.is_thread()
-            || s.editor.text.lines().any(|line| line.trim() == "---");
+        let is_thread =
+            s.method.is_thread() || s.editor.text.lines().any(|line| line.trim() == "---");
         let quality: StudioQuality = analyze_post_quality(&s.editor.text, is_thread);
         let equation_line =
             termy_x::trends_desk::studio_equation_line(&self.op.book, &s.editor.text);
-        let signal_line = termy_x::trends_desk::signal_coach_line(
-            &s.editor.text,
-            &self.op.book.guardrails,
-        );
+        let signal_line =
+            termy_x::trends_desk::signal_coach_line(&s.editor.text, &self.op.book.guardrails);
         let image_words = self
             .op
             .book
@@ -767,14 +790,18 @@ impl TrendsDesk {
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
                     this.field = Some(Field::StudioBody);
                     this.focus_root_after_click(window, cx);
-                    let index = this
-                        .studio
-                        .layout
-                        .hit(&this.studio.editor.text, event.position.x.into(), event.position.y.into());
+                    let index = this.studio.layout.hit(
+                        &this.studio.editor.text,
+                        event.position.x.into(),
+                        event.position.y.into(),
+                    );
                     let lines = this.studio.layout.lines_for(&this.studio.editor.text);
-                    this.studio
-                        .editor
-                        .click_index(&lines, index, event.click_count.max(1), event.modifiers.shift);
+                    this.studio.editor.click_index(
+                        &lines,
+                        index,
+                        event.click_count.max(1),
+                        event.modifiers.shift,
+                    );
                     this.studio.dragging = event.click_count <= 1 && !event.modifiers.shift;
                     cx.stop_propagation();
                     cx.notify();
@@ -808,7 +835,10 @@ impl TrendsDesk {
                 quality.parts, quality.max_part_chars, quality.words
             )
         } else {
-            format!("{}/280 weighted chars · {} words", quality.max_part_chars, quality.words)
+            format!(
+                "{}/280 weighted chars · {} words",
+                quality.max_part_chars, quality.words
+            )
         };
 
         let mut coach = section_box()
@@ -896,11 +926,16 @@ impl TrendsDesk {
                 div()
                     .text_size(px(12.0))
                     .whitespace_normal()
-                    .text_color(rgb(if tip.contains("bracketed") || tip.contains("exceeds") || tip.contains("short") {
-                        AC_GOLD
-                    } else {
-                        TX_SECONDARY
-                    }))
+                    .text_color(rgb(
+                        if tip.contains("bracketed")
+                            || tip.contains("exceeds")
+                            || tip.contains("short")
+                        {
+                            AC_GOLD
+                        } else {
+                            TX_SECONDARY
+                        },
+                    ))
                     .child(format!("• {tip}")),
             );
         }
@@ -981,7 +1016,8 @@ impl TrendsDesk {
                             false,
                             cx.listener(|this, _, _, cx| {
                                 this.studio.confirm_publish = false;
-                                this.studio.status = "Publish cancelled. Nothing was posted.".into();
+                                this.studio.status =
+                                    "Publish cancelled. Nothing was posted.".into();
                                 cx.notify();
                             }),
                         )
@@ -1022,7 +1058,10 @@ impl TrendsDesk {
             if person.is_empty() {
                 map_line
             } else {
-                format!("{map_line}  ·  Equation reader: {}", studio_clip(person, 48))
+                format!(
+                    "{map_line}  ·  Equation reader: {}",
+                    studio_clip(person, 48)
+                )
             }
         };
 
@@ -1134,23 +1173,19 @@ impl TrendsDesk {
                             .text_size(px(11.0))
                             .text_color(rgb(TX_SECONDARY))
                             .whitespace_normal()
-                            .child(format!(
-                                "{}",
-                                s.method.short_help()
-                            )),
+                            .child(format!("{}", s.method.short_help())),
                     )
                     .child(tone_row)
-                    .children(
-                        s.hook_id
-                            .and_then(hook_by_id)
-                            .map(|h| {
-                                div()
-                                    .text_size(px(11.0))
-                                    .text_color(rgb(AC_GOLD))
-                                    .whitespace_normal()
-                                    .child(format!("Hook #{:02} ({}) template: {}", h.id, h.name, h.template))
-                            }),
-                    )
+                    .children(s.hook_id.and_then(hook_by_id).map(|h| {
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(rgb(AC_GOLD))
+                            .whitespace_normal()
+                            .child(format!(
+                                "Hook #{:02} ({}) template: {}",
+                                h.id, h.name, h.template
+                            ))
+                    }))
                     .child(gen_row),
             )
             .child(
@@ -1253,7 +1288,10 @@ impl TrendsDesk {
         if let Some(field) = self.field
             && let Some(target) = self.active_field_mut(field)
         {
-            let clean: String = text.chars().filter(|ch| *ch != '\r' && *ch != '\n').collect();
+            let clean: String = text
+                .chars()
+                .filter(|ch| *ch != '\r' && *ch != '\n')
+                .collect();
             let cap: usize = if matches!(
                 field,
                 Field::StudioIdea | Field::StudioNotes | Field::StudioTopic
@@ -1275,10 +1313,8 @@ impl TrendsDesk {
                 if let Some(pop) = self.popout.as_mut() {
                     pop.draft = next.clone();
                     let id = pop.card_id.clone();
-                    self.card_replies.insert(
-                        id,
-                        termy_x::trends_desk::ReplyPhase::Editing { text: next },
-                    );
+                    self.card_replies
+                        .insert(id, termy_x::trends_desk::ReplyPhase::Editing { text: next });
                 }
                 self.reply_edit = Some(editor);
             }
@@ -1318,8 +1354,7 @@ impl TrendsDesk {
     pub fn select_all_active(&mut self) {
         if self.field == Some(Field::StudioBody) {
             self.studio.editor.select_all();
-        } else if self.popout.as_ref().is_some_and(|pop| pop.open)
-            || self.surface == Surface::Draft
+        } else if self.popout.as_ref().is_some_and(|pop| pop.open) || self.surface == Surface::Draft
         {
             if let Some(mut editor) = self.reply_edit.clone() {
                 editor.select_all();

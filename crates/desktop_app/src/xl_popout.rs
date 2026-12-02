@@ -72,21 +72,26 @@ impl TrendsDesk {
             tools = tools.child(variant_chip(panel_tone_name(tone), index, cx));
         }
         tools = tools.child(self.hook_cycle_chip(cx));
-        tools = tools.child(box_button("desk-spin-post", "Spin → Post", cx, |this, cx| {
-            let Some(id) = this.popout.as_ref().map(|pop| pop.card_id.clone()) else {
-                return;
-            };
-            let seed = this
-                .reply_edit
-                .as_ref()
-                .map(|editor| editor.text.clone())
-                .or_else(|| this.popout.as_ref().map(|pop| pop.draft.clone()))
-                .unwrap_or_default();
-            let post = this.all_posts().find(|post| post.id == id).cloned();
-            if let Some(post) = post {
-                this.open_studio_from_post(&post, false, &seed, cx);
-            }
-        }));
+        tools = tools.child(box_button(
+            "desk-spin-post",
+            "Spin → Post",
+            cx,
+            |this, cx| {
+                let Some(id) = this.popout.as_ref().map(|pop| pop.card_id.clone()) else {
+                    return;
+                };
+                let seed = this
+                    .reply_edit
+                    .as_ref()
+                    .map(|editor| editor.text.clone())
+                    .or_else(|| this.popout.as_ref().map(|pop| pop.draft.clone()))
+                    .unwrap_or_default();
+                let post = this.all_posts().find(|post| post.id == id).cloned();
+                if let Some(post) = post {
+                    this.open_studio_from_post(&post, false, &seed, cx);
+                }
+            },
+        ));
         if status.contains("pick another provider") {
             tools = tools.child(box_button("desk-switch-grok", "Grok", cx, |this, cx| {
                 this.choose_provider("grok", cx);
@@ -214,7 +219,10 @@ impl TrendsDesk {
             .child(left);
         if post.visible {
             bottom = bottom.child(crate::xl_reply_text::pink_post(
-                post.label, post.enabled, handle, cx,
+                post.label,
+                post.enabled,
+                handle,
+                cx,
             ));
         }
 
@@ -608,7 +616,7 @@ impl TrendsDesk {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let limit = if kind == termy_x::trends_desk::TakeProvider::Grok {
+                    let _limit = if kind == termy_x::trends_desk::TakeProvider::Grok {
                         termy_x::trends_desk::GROK_TAKE_TIMEOUT
                     } else {
                         termy_x::trends_desk::PROBE_TIMEOUT
@@ -730,7 +738,7 @@ impl TrendsDesk {
         );
         let saved = self.settings.take_provider.clone();
         let provider = termy_x::trends_desk::provider_kind(&saved);
-        let mut config = self.config.clone();
+        let config = self.config.clone();
 
         self.ensure_hook_choice(&id);
         let chosen_hook = self.hook_choice;
@@ -869,7 +877,9 @@ impl TrendsDesk {
                 provider: self.settings.take_provider.clone(),
                 tone: tone.to_string(),
             };
-            self.pack.current_takes.insert(id.to_string(), saved.clone());
+            self.pack
+                .current_takes
+                .insert(id.to_string(), saved.clone());
             let now = termy_x::time::unix_now();
             termy_x::trends_desk::db::save_take(&self.data_root, id, &saved, now);
             termy_x::trends_desk::db::save_current(&self.data_root, id, &saved, now);

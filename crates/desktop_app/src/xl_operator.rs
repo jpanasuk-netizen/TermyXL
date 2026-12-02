@@ -385,7 +385,7 @@ impl TrendsDesk {
         };
         match self.op.book.toggle_presentation(index, item) {
             Ok(_) => {
-                self.op_note_saved("Your presentation check was saved. It is not a measurement.")
+                self.op_note_saved("Your presentation check was saved. It is not a measurement.");
             }
             Err(error) => self.op.note = error,
         }

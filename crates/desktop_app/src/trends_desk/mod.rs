@@ -51,6 +51,7 @@ pub(crate) enum Field {
     StudioIdea,
     StudioNotes,
     StudioBody,
+    OpInput,
 }
 
 pub(crate) struct ColumnUi {
@@ -173,6 +174,7 @@ pub struct TrendsDesk {
     pub(crate) draft_busy: HashSet<String>,
     pub(crate) draft_errors: HashMap<String, String>,
     pub(crate) dk: xl_loop::LoopUi,
+    pub(crate) op: xl_operator::OpUi,
     pub(crate) studio: xl_post_studio::StudioUi,
 }
 
@@ -258,6 +260,7 @@ impl TrendsDesk {
         };
         let hermes_key_text = config.hermes_api_key.clone();
         let dk = xl_loop::LoopUi::load(&data_root, writable);
+        let op = xl_operator::OpUi::load(&data_root, writable);
         let mut desk = Self {
             focus_handle: cx.focus_handle(),
             search_focus: cx.focus_handle(),
@@ -365,6 +368,7 @@ impl TrendsDesk {
             draft_busy: HashSet::new(),
             draft_errors: HashMap::new(),
             dk,
+            op,
             studio: xl_post_studio::StudioUi::default(),
         };
         for (id, take) in desk.pack.current_takes.clone() {
@@ -1194,6 +1198,11 @@ impl TrendsDesk {
             cx.notify();
             return;
         }
+        if key == "enter" && self.field == Some(Field::OpInput) {
+            self.op_apply();
+            cx.notify();
+            return;
+        }
         if key == "enter" && matches!(self.field, Some(Field::Focus | Field::ReplyAs)) {
             self.save_settings(cx);
             self.field = None;
@@ -1357,6 +1366,7 @@ impl Render for TrendsDesk {
                             Surface::ContentMap => self.content_map_view(cx),
                             Surface::Vault => self.vault_view(cx),
                             Surface::Playbook => self.playbook_view(cx),
+                            Surface::Operator => self.operator_view(width, cx),
                             Surface::Settings => self.settings_view(cx),
                         });
                     body
@@ -1389,6 +1399,8 @@ mod xl_agents;
 mod xl_autoscroll;
 #[path = "../xl_loop.rs"]
 mod xl_loop;
+#[path = "../xl_operator.rs"]
+mod xl_operator;
 #[path = "../xl_media.rs"]
 mod xl_media;
 #[path = "../xl_post_studio.rs"]

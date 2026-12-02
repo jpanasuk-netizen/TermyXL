@@ -21,6 +21,7 @@ mod lifecycle;
 mod linked;
 mod log;
 mod media;
+mod operator;
 mod pack;
 mod parse;
 pub mod post_studio;
@@ -69,6 +70,7 @@ pub use carousel::{
     handle_from_status, indicator, next_providers, run_take_fallback, slide,
 };
 pub use dankoe::*;
+pub use operator::*;
 pub use desk_cmd::{
     find_cached_post, list_drafts, queue_reply, save_draft, search_subject, takes_for_tweet,
     topic_by_subject,

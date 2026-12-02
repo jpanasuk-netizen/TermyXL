@@ -594,6 +594,8 @@ impl TrendsDesk {
         let is_thread = s.method.is_thread()
             || s.editor.text.lines().any(|line| line.trim() == "---");
         let quality: StudioQuality = analyze_post_quality(&s.editor.text, is_thread);
+        let equation_line =
+            termy_x::trends_desk::studio_equation_line(&self.op.book, &s.editor.text);
         let caret = s.editor.caret;
         let editing_body = self.field == Some(Field::StudioBody);
 
@@ -852,6 +854,13 @@ impl TrendsDesk {
                         }
                         _ => "Ben Chan Hook: optional — click Hook selector above to frame an opener.".into(),
                     }),
+            )
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(rgb(AC_CYAN))
+                    .whitespace_normal()
+                    .child(equation_line),
             );
         for tip in &quality.tips {
             coach = coach.child(
@@ -970,14 +979,22 @@ impl TrendsDesk {
                     ),
             );
 
-        let audience_line = if self.dk.map.point_a.is_empty() && self.dk.map.point_b.is_empty() {
-            "Tip: Fill Content Map (Point A → Point B) so Studio tailors every post to your audience.".to_string()
-        } else {
-            format!(
-                "Audience: {}  →  {}",
-                studio_clip(&self.dk.map.point_a, 42),
-                studio_clip(&self.dk.map.point_b, 42)
-            )
+        let audience_line = {
+            let map_line = if self.dk.map.point_a.is_empty() && self.dk.map.point_b.is_empty() {
+                "Tip: Fill Content Map (Point A → Point B) so Studio tailors every post to your audience.".to_string()
+            } else {
+                format!(
+                    "Audience: {}  →  {}",
+                    studio_clip(&self.dk.map.point_a, 42),
+                    studio_clip(&self.dk.map.point_b, 42)
+                )
+            };
+            let person = self.op.book.audience.trim();
+            if person.is_empty() {
+                map_line
+            } else {
+                format!("{map_line}  ·  Equation reader: {}", studio_clip(person, 48))
+            }
         };
 
         div()
@@ -1164,6 +1181,7 @@ impl TrendsDesk {
             Field::StudioIdea => &self.studio.idea,
             Field::StudioNotes => &self.studio.notes,
             Field::StudioBody => return None,
+            Field::OpInput => &self.op.input,
         })
     }
 
@@ -1193,6 +1211,7 @@ impl TrendsDesk {
             Field::StudioIdea => &mut self.studio.idea,
             Field::StudioNotes => &mut self.studio.notes,
             Field::StudioBody => return None,
+            Field::OpInput => &mut self.op.input,
         })
     }
 

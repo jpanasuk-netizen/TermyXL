@@ -327,6 +327,13 @@ impl TrendsDesk {
                 Nav::Playbook,
             ))
             .child(nav_button(
+                "desk-nav-equation",
+                "Equation",
+                current == Surface::Operator,
+                cx,
+                Nav::Operator,
+            ))
+            .child(nav_button(
                 "desk-nav-settings",
                 "Settings",
                 current == Surface::Settings,

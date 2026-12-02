@@ -449,7 +449,14 @@ impl TrendsDesk {
             .flex()
             .flex_col()
             .gap(px(8.0))
-            .child(self.reply_note.clone());
+            .child(self.reply_note.clone())
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .whitespace_normal()
+                    .text_color(rgb(0xffe56a))
+                    .child(termy_x::trends_desk::reply_banner()),
+            );
         for post in &self.replies {
             let mut card = div()
                 .p(px(10.0))
@@ -517,6 +524,16 @@ impl TrendsDesk {
                 Field::Draft,
                 cx,
             ))
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .whitespace_normal()
+                    .text_color(rgb(0xffe56a))
+                    .child(termy_x::trends_desk::signal_coach_line(
+                        &self.draft_text,
+                        &self.op.book.guardrails,
+                    )),
+            )
             .child(button(
                 "desk-draft-save-edit",
                 "Save edit",

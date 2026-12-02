@@ -424,6 +424,10 @@ impl TrendsDesk {
             )
             .child(muted(check.marks()))
             .child(muted(termy_x::trends_desk::presentation_read(text).summary))
+            .child(muted(termy_x::trends_desk::signal_coach_line(
+                text,
+                &self.op.book.guardrails,
+            )))
             .children(tip.map(muted))
             .child(muted(hook_note))
             .child(muted(opener_report(text)))

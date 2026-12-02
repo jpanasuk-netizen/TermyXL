@@ -596,6 +596,10 @@ impl TrendsDesk {
         let quality: StudioQuality = analyze_post_quality(&s.editor.text, is_thread);
         let equation_line =
             termy_x::trends_desk::studio_equation_line(&self.op.book, &s.editor.text);
+        let signal_line = termy_x::trends_desk::signal_coach_line(
+            &s.editor.text,
+            &self.op.book.guardrails,
+        );
         let caret = s.editor.caret;
         let editing_body = self.field == Some(Field::StudioBody);
 
@@ -861,6 +865,13 @@ impl TrendsDesk {
                     .text_color(rgb(AC_CYAN))
                     .whitespace_normal()
                     .child(equation_line),
+            )
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(rgb(AC_GOLD))
+                    .whitespace_normal()
+                    .child(signal_line),
             );
         for tip in &quality.tips {
             coach = coach.child(

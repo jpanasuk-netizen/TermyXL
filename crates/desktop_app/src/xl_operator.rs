@@ -41,6 +41,7 @@ pub(crate) enum OpTarget {
     Sunday,
     Measured,
     Guess,
+    WeightCounts,
 }
 
 impl OpTarget {
@@ -69,6 +70,7 @@ impl OpTarget {
             Self::Sunday => "Sunday",
             Self::Measured => "Measured post",
             Self::Guess => "Guess",
+            Self::WeightCounts => "Reference counts",
         }
     }
 }
@@ -264,6 +266,10 @@ impl TrendsDesk {
                 let index = self.op.review.ok_or("Set the Sunday date first.")?;
                 self.op.book.add_guess(index, text)?;
                 Ok("Guess saved under GUESSES. The average did not change.".into())
+            }
+            OpTarget::WeightCounts => {
+                self.op.book.set_weight_counts(text)?;
+                Ok("Reference counts saved. They are not your X analytics.".into())
             }
         }
     }

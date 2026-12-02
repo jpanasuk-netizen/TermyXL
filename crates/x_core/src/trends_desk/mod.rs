@@ -28,6 +28,7 @@ pub mod post_studio;
 mod repost;
 mod retry;
 mod sent;
+mod signal_weights;
 mod snap;
 mod store;
 mod take_hist;
@@ -71,6 +72,7 @@ pub use carousel::{
 };
 pub use dankoe::*;
 pub use operator::*;
+pub use signal_weights::*;
 pub use desk_cmd::{
     find_cached_post, list_drafts, queue_reply, save_draft, search_subject, takes_for_tweet,
     topic_by_subject,

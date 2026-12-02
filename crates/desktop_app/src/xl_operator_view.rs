@@ -4,9 +4,10 @@ use gpui_kit::{
     Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, px, rgb,
 };
 use termy_x::trends_desk::{
-    EQUATION, FormatSlot, Presentation, SCALE_LINE, Triggers, WATCHLIST_MIN, angle_line,
-    channel_plan, context_line, matching_map_topic, operator_columns_for_width, operator_status,
-    package_report, presentation_read, review_split, step_marks,
+    BENMATHEW_SOURCE, BENMATHEW_URL, EQUATION, FormatSlot, Guardrails, Presentation, SCALE_LINE,
+    Signal, Triggers, WATCHLIST_MIN, angle_line, channel_plan, context_line, matching_map_topic,
+    operator_columns_for_width, operator_status, package_report, parse_signal_counts,
+    presentation_read, reference_score, review_split, slop_summary, step_marks, takeaway,
 };
 
 use super::super::design::*;
@@ -53,6 +54,18 @@ fn shown(text: &str) -> &str {
     }
 }
 
+fn weight_chip(signal: Signal) -> gpui_kit::AnyElement {
+    div()
+        .px(px(8.0))
+        .py(px(4.0))
+        .rounded(px(8.0))
+        .bg(rgb(BG_INPUT))
+        .text_size(px(12.0))
+        .text_color(rgb(if signal.positive() { AC_OK } else { AC_ERROR }))
+        .child(format!("{} {}", signal.title(), signal.weight_label()))
+        .into_any_element()
+}
+
 impl TrendsDesk {
     pub(crate) fn operator_view(&self, width: f32, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let cols = operator_columns_for_width(width).max(1) as f32;
@@ -87,6 +100,7 @@ impl TrendsDesk {
                     .child(self.op.note.clone())
             }))
             .child(self.op_box(cx))
+            .child(self.op_weights(cx))
             .child(marks)
             .child(
                 div()
@@ -103,6 +117,109 @@ impl TrendsDesk {
                     .child(self.op_sunday(card_w, cx)),
             )
             .into_any_element()
+    }
+
+    fn op_weights(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        let guard = self.op.book.guardrails;
+        let draft = self
+            .op
+            .book
+            .active()
+            .map(|package| package.draft.clone())
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or_else(|| self.studio.editor.text.clone());
+        let score = parse_signal_counts(&self.op.book.weight_counts)
+            .map(|counts| reference_score(&counts))
+            .unwrap_or_else(|error| termy_x::trends_desk::ReferenceScore {
+                total_milli: 0,
+                lines: vec![error],
+                summary: BENMATHEW_SOURCE.into(),
+            });
+        let mut positive = div().flex().flex_wrap().gap(px(6.0));
+        for signal in Signal::POSITIVE {
+            positive = positive.child(weight_chip(signal));
+        }
+        let mut penalties = div().flex().flex_wrap().gap(px(6.0));
+        for signal in Signal::PENALTIES {
+            penalties = penalties.child(weight_chip(signal));
+        }
+        let mut questions = div().flex().flex_wrap().gap(px(6.0));
+        for index in 0..4 {
+            let on = guard.question(index);
+            questions = questions.child(button(
+                SharedString::from(format!("desk-op-ask-{index}")),
+                Guardrails::QUESTIONS[index],
+                on,
+                cx.listener(move |this, _, _, cx| {
+                    let next = !this.op.book.guardrails.question(index);
+                    this.op.book.guardrails.set_question(index, next);
+                    this.op.note = "Pre-post check saved. It does not block the draft.".into();
+                    this.save_operator_file();
+                    cx.notify();
+                }),
+            ));
+        }
+        let mut video = div().flex().flex_wrap().gap(px(6.0));
+        for index in 0..4 {
+            let on = guard.video(index);
+            video = video.child(button(
+                SharedString::from(format!("desk-op-video-{index}")),
+                Guardrails::VIDEO[index],
+                on,
+                cx.listener(move |this, _, _, cx| {
+                    let next = !this.op.book.guardrails.video(index);
+                    this.op.book.guardrails.set_video(index, next);
+                    this.op.note = "Video cue saved. It does not block the draft.".into();
+                    this.save_operator_file();
+                    cx.notify();
+                }),
+            ));
+        }
+        let mut block = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .p(px(10.0))
+            .rounded(px(10.0))
+            .bg(rgb(BG_CARD))
+            .border_1()
+            .border_color(rgb(BD_FOCUS))
+            .child(heading("Signal weights · @benmathew · 1 Dec 2026"))
+            .child(muted(takeaway()))
+            .child(positive)
+            .child(penalties)
+            .child(button(
+                "desk-op-weights",
+                "Reference counts (copy link 1, reply 2)",
+                self.op.target == OpTarget::WeightCounts,
+                cx.listener(|this, _, _, cx| {
+                    this.op_use(OpTarget::WeightCounts);
+                    cx.notify();
+                }),
+            ))
+            .child(button(
+                "desk-op-weights-source",
+                "Open the source post",
+                false,
+                cx.listener(|this, _, _, cx| {
+                    let _ = webbrowser::open(BENMATHEW_URL);
+                    this.op.note = "Opened the @benmathew source post.".into();
+                    cx.notify();
+                }),
+            ))
+            .child(muted(score.summary.clone()));
+        for line in &score.lines {
+            block = block.child(muted(line.clone()));
+        }
+        block = block
+            .child(muted(guard.summary()))
+            .child(questions)
+            .child(muted(
+                "Video cues, when the piece is video. Your checks, not a measurement.",
+            ))
+            .child(video)
+            .child(muted(slop_summary(&draft)));
+        block.into_any_element()
     }
 
     fn op_box(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {

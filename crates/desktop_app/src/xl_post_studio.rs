@@ -4,27 +4,48 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{
-    Context, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, SharedString, Styled, div, px,
-    rgb,
-};
+use gpui_kit::{Context, KeyDownEvent};
 use termy_x::draft_edit::{Motion, ReplyEditor, ReplyLayout};
 use termy_x::trends_desk::{
-    PostMethod, SourcePost, StudioQuality, StudioRequest, Surface, TakeProvider, VaultEntry,
-    analyze_post_quality, cycle_hook_id, detect_opencli_handle, hook_by_id, hook_row_label,
-    parse_studio_variants, post_tweet_opencli, run_plain_prompt_with_provider, split_thread_parts,
-    studio_hooks_pack_prompt, studio_post_prompt, studio_sharpen_prompt, within_termy_x_config,
+    FormatBucket, PostMethod, SourcePost, StudioRequest, Surface, TakeProvider, VaultEntry,
+    analyze_post_quality, detect_opencli_handle, parse_studio_variants, post_tweet_opencli,
+    run_plain_prompt_with_provider, split_thread_parts, studio_hooks_pack_prompt,
+    studio_post_prompt, studio_sharpen_with_request, within_termy_x_config,
 };
 
-use super::design::*;
-use super::{Field, TrendsDesk, button};
+use super::{Field, TrendsDesk};
+
+#[path = "xl_studio_view.rs"]
+mod studio_view;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StudioGenMode {
     Angles,
     Hooks,
     Sharpen,
+    Punchier,
+    DeSlop,
+    SparkReplies,
+    ThreadToLong,
+    LongToThread,
+}
+
+impl StudioGenMode {
+    pub(crate) fn rewrite_kind(self) -> Option<termy_x::trends_desk::rewrite::RewriteKind> {
+        use termy_x::trends_desk::rewrite::RewriteKind;
+        match self {
+            Self::Punchier => Some(RewriteKind::Punchier),
+            Self::DeSlop => Some(RewriteKind::DeSlop),
+            Self::SparkReplies => Some(RewriteKind::SparkReplies),
+            Self::ThreadToLong => Some(RewriteKind::ThreadToLong),
+            Self::LongToThread => Some(RewriteKind::LongToThread),
+            Self::Angles | Self::Hooks | Self::Sharpen => None,
+        }
+    }
+
+    pub(crate) fn needs_body(self) -> bool {
+        self == Self::Sharpen || self.rewrite_kind().is_some()
+    }
 }
 
 #[derive(Clone)]
@@ -37,6 +58,8 @@ pub(crate) struct StudioUi {
     pub(crate) method: PostMethod,
     pub(crate) tone: String,
     pub(crate) hook_id: Option<u8>,
+    pub(crate) format_bucket: FormatBucket,
+    pub(crate) stanley_format: Option<u16>,
     pub(crate) editor: ReplyEditor,
     pub(crate) layout: ReplyLayout,
     pub(crate) dragging: bool,
@@ -63,6 +86,8 @@ impl Default for StudioUi {
             method: PostMethod::Auto,
             tone: "Smart".into(),
             hook_id: None,
+            format_bucket: FormatBucket::Any,
+            stanley_format: None,
             editor: ReplyEditor::new(""),
             layout: ReplyLayout::default(),
             dragging: false,
@@ -93,6 +118,8 @@ fn studio_clip(text: &str, max: usize) -> String {
 }
 
 fn section_box() -> gpui_kit::Div {
+    use super::design::{BD_FOCUS, BG_CARD};
+    use gpui_kit::{Styled, div, px, rgb};
     div()
         .p(px(12.0))
         .rounded(px(10.0))
@@ -144,6 +171,8 @@ impl TrendsDesk {
             focus: self.settings.focus.clone(),
             reply_as: self.settings.reply_as.clone(),
             quote_url: self.studio.quote_url.clone(),
+            format_bucket: self.studio.format_bucket,
+            stanley_format: self.studio.stanley_format,
         }
     }
 
@@ -285,12 +314,13 @@ impl TrendsDesk {
         }
         let req = self.studio_request();
         let current_body = self.studio.editor.text.clone();
-        if mode == StudioGenMode::Sharpen && current_body.trim().is_empty() {
-            self.studio.status = "Type or draft something first before clicking Sharpen.".into();
+        if mode.needs_body() && current_body.trim().is_empty() {
+            self.studio.status =
+                "Type or draft something first — rewrites work on the text in the box.".into();
             cx.notify();
             return;
         }
-        if mode != StudioGenMode::Sharpen
+        if !mode.needs_body()
             && req.topic.trim().is_empty()
             && req.idea.trim().is_empty()
             && req.notes.trim().is_empty()
@@ -303,11 +333,15 @@ impl TrendsDesk {
         let prompt = match mode {
             StudioGenMode::Angles => studio_post_prompt(&req),
             StudioGenMode::Hooks => studio_hooks_pack_prompt(&req),
-            StudioGenMode::Sharpen => studio_sharpen_prompt(
+            StudioGenMode::Sharpen => {
+                studio_sharpen_with_request(&req, &current_body, self.studio.method.is_thread())
+            }
+            _ => termy_x::trends_desk::rewrite::rewrite_prompt(
+                mode.rewrite_kind()
+                    .expect("non-drafting modes all map to a rewrite"),
                 &current_body,
-                self.studio.method,
-                self.studio.method.is_thread(),
                 &self.studio.tone,
+                &self.settings.focus,
             ),
         };
         let (provider, config) = self.apply_provider_config();
@@ -318,7 +352,9 @@ impl TrendsDesk {
         self.studio.confirm_publish = false;
         let who = termy_x::trends_desk::provider_label(&self.settings.take_provider);
         self.studio.status = format!("Drafting with {who}…");
-        let is_thread = self.studio.method.is_thread() && mode != StudioGenMode::Hooks;
+        let is_thread = self.studio.method.is_thread()
+            && mode != StudioGenMode::Hooks
+            && mode.rewrite_kind().is_none();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -341,7 +377,24 @@ impl TrendsDesk {
                 desk.studio.generating = false;
                 match result {
                     Ok(raw) => {
-                        if is_thread {
+                        if let Some(kind) = mode.rewrite_kind() {
+                            match termy_x::trends_desk::rewrite::clean_single_output(&raw) {
+                                Some(text) => {
+                                    desk.studio.variants = vec![text.clone()];
+                                    desk.studio.active_variant = 0;
+                                    desk.studio.editor = ReplyEditor::new(&text);
+                                    desk.studio.status = format!(
+                                        "Rewritten with {who} — {} done. Review, then publish.",
+                                        kind.label()
+                                    );
+                                }
+                                None => {
+                                    desk.studio.status = format!(
+                                        "{who} narrated instead of rewriting. Check Settings → MODEL, then try again."
+                                    );
+                                }
+                            }
+                        } else if is_thread {
                             let parts = split_thread_parts(&raw);
                             let joined = if parts.is_empty() {
                                 raw.trim().to_string()
@@ -360,7 +413,9 @@ impl TrendsDesk {
                                 desk.studio.editor = ReplyEditor::new(&first);
                                 desk.studio.status = format!("Drafted {} opening angles with {who}. Pick & refine your favorite.", desk.studio.variants.len());
                             } else {
-                                desk.studio.status = format!("{who} returned blank text. Try another method or topic.");
+                                desk.studio.status = format!(
+                                    "{who} returned status text instead of a post. Check Settings → MODEL, then try again."
+                                );
                             }
                         }
                     }
@@ -612,597 +667,6 @@ impl TrendsDesk {
             return;
         }
         cx.notify();
-    }
-
-    pub(crate) fn studio_view(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let s = &self.studio;
-        let is_thread =
-            s.method.is_thread() || s.editor.text.lines().any(|line| line.trim() == "---");
-        let quality: StudioQuality = analyze_post_quality(&s.editor.text, is_thread);
-        let equation_line =
-            termy_x::trends_desk::studio_equation_line(&self.op.book, &s.editor.text);
-        let signal_line =
-            termy_x::trends_desk::signal_coach_line(&s.editor.text, &self.op.book.guardrails);
-        let image_words = self
-            .op
-            .book
-            .active()
-            .map(|package| package.image_words.clone())
-            .unwrap_or_default();
-        let attention_line = termy_x::trends_desk::attention_summary(
-            &s.editor.text,
-            &image_words,
-            &self.op.book.attention,
-        );
-        let caret = s.editor.caret;
-        let editing_body = self.field == Some(Field::StudioBody);
-
-        let mut method_row = div().flex().flex_wrap().gap(px(6.0));
-        for method in PostMethod::ALL {
-            let active = s.method == method;
-            method_row = method_row.child(button(
-                SharedString::from(format!("studio-method-{}", method.id())),
-                method.label(),
-                active,
-                cx.listener(move |this, _, _, cx| {
-                    this.studio.method = method;
-                    this.studio.confirm_publish = false;
-                    cx.notify();
-                }),
-            ));
-        }
-
-        let mut tone_row = div().flex().flex_wrap().items_center().gap(px(6.0));
-        for tone in ["Smart", "Spicy", "Funny", "Supportive"] {
-            let active = s.tone.eq_ignore_ascii_case(tone);
-            tone_row = tone_row.child(button(
-                SharedString::from(format!("studio-tone-{tone}")),
-                tone,
-                active,
-                cx.listener(move |this, _, _, cx| {
-                    this.studio.tone = tone.into();
-                    cx.notify();
-                }),
-            ));
-        }
-        tone_row = tone_row
-            .child(button(
-                "studio-hook-prev",
-                "‹",
-                false,
-                cx.listener(|this, _, _, cx| {
-                    this.studio.hook_id = cycle_hook_id(this.studio.hook_id, -1);
-                    cx.notify();
-                }),
-            ))
-            .child(button(
-                "studio-hook-next",
-                hook_row_label(s.hook_id),
-                s.hook_id.is_some(),
-                cx.listener(|this, _, _, cx| {
-                    this.studio.hook_id = cycle_hook_id(this.studio.hook_id, 1);
-                    cx.notify();
-                }),
-            ));
-
-        let gen_row = div()
-            .flex()
-            .flex_wrap()
-            .gap(px(8.0))
-            .child(button(
-                "studio-gen-angles",
-                if s.generating {
-                    "Drafting…"
-                } else if s.method.is_thread() {
-                    "Draft Thread"
-                } else {
-                    "Draft 3 Angles"
-                },
-                true,
-                cx.listener(|this, _, _, cx| {
-                    this.studio_generate(StudioGenMode::Angles, cx);
-                }),
-            ))
-            .child(button(
-                "studio-gen-hooks",
-                "3 Hooks Only",
-                false,
-                cx.listener(|this, _, _, cx| {
-                    this.studio_generate(StudioGenMode::Hooks, cx);
-                }),
-            ))
-            .child(button(
-                "studio-gen-sharpen",
-                "Sharpen Draft",
-                false,
-                cx.listener(|this, _, _, cx| {
-                    this.studio_generate(StudioGenMode::Sharpen, cx);
-                }),
-            ))
-            .child(button(
-                "studio-insert-sep",
-                "+ --- Thread Split",
-                false,
-                cx.listener(|this, _, _, cx| {
-                    this.studio.editor.insert("\n---\n");
-                    this.studio.confirm_publish = false;
-                    cx.notify();
-                }),
-            ))
-            .child(button(
-                "studio-clear",
-                "Clear",
-                false,
-                cx.listener(|this, _, _, cx| {
-                    this.studio.editor = ReplyEditor::new("");
-                    this.studio.variants.clear();
-                    this.studio.media.clear();
-                    this.studio.quote_url.clear();
-                    this.studio.confirm_publish = false;
-                    this.studio.published_url = None;
-                    this.studio.status = "Cleared Studio editor.".into();
-                    cx.notify();
-                }),
-            ));
-
-        let mut variant_bar = div().flex().flex_wrap().gap(px(6.0));
-        if s.variants.len() > 1 {
-            for (idx, _v) in s.variants.iter().enumerate() {
-                variant_bar = variant_bar.child(button(
-                    SharedString::from(format!("studio-var-{idx}")),
-                    format!("Angle {}", idx + 1),
-                    s.active_variant == idx,
-                    cx.listener(move |this, _, _, cx| {
-                        if let Some(chosen) = this.studio.variants.get(idx).cloned() {
-                            this.studio.active_variant = idx;
-                            this.studio.editor = ReplyEditor::new(&chosen);
-                            this.studio.confirm_publish = false;
-                            cx.notify();
-                        }
-                    }),
-                ));
-            }
-        }
-
-        let editor_box = div()
-            .id("desk-studio-body")
-            .w_full()
-            .min_w(px(0.0))
-            .min_h(px(120.0))
-            .px(px(12.0))
-            .py(px(10.0))
-            .rounded(px(10.0))
-            .bg(rgb(BG_INPUT))
-            .border_1()
-            .border_color(rgb(if editing_body { AC_CYAN } else { BD_FOCUS }))
-            .cursor_text()
-            .child(if s.editor.text.is_empty() && !editing_body {
-                div()
-                    .text_size(px(14.0))
-                    .text_color(rgb(TX_MUTED))
-                    .child("Click here to write your X post, or press 'Draft 3 Angles' above…")
-                    .into_any_element()
-            } else {
-                self.studio_body_canvas(&s.editor.text, &caret, cx)
-            })
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                    this.field = Some(Field::StudioBody);
-                    this.focus_root_after_click(window, cx);
-                    let index = this.studio.layout.hit(
-                        &this.studio.editor.text,
-                        event.position.x.into(),
-                        event.position.y.into(),
-                    );
-                    let lines = this.studio.layout.lines_for(&this.studio.editor.text);
-                    this.studio.editor.click_index(
-                        &lines,
-                        index,
-                        event.click_count.max(1),
-                        event.modifiers.shift,
-                    );
-                    this.studio.dragging = event.click_count <= 1 && !event.modifiers.shift;
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
-                if this.studio.dragging && event.pressed_button == Some(MouseButton::Left) {
-                    let index = this.studio.layout.hit(
-                        &this.studio.editor.text,
-                        event.position.x.into(),
-                        event.position.y.into(),
-                    );
-                    this.studio.editor.drag_index(index);
-                    cx.stop_propagation();
-                    cx.notify();
-                }
-            }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _event: &MouseUpEvent, _, cx| {
-                    if this.studio.dragging {
-                        this.studio.dragging = false;
-                        cx.notify();
-                    }
-                }),
-            );
-
-        let count_line = if is_thread {
-            format!(
-                "Thread · {} parts · max {}/280 weighted chars · {} words opener",
-                quality.parts, quality.max_part_chars, quality.words
-            )
-        } else {
-            format!(
-                "{}/280 weighted chars · {} words",
-                quality.max_part_chars, quality.words
-            )
-        };
-
-        let mut coach = section_box()
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(8.0))
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(if quality.over_limit || quality.has_brackets {
-                                AC_ERROR
-                            } else if quality.dan_koe.ready() {
-                                AC_OK
-                            } else {
-                                AC_GOLD
-                            }))
-                            .child(format!(
-                                "{} · {}",
-                                quality.dan_koe.summary(),
-                                if quality.short_opener {
-                                    "Smidstrup <15w ✓"
-                                } else if quality.invites_reply {
-                                    "Reply spark ? ✓"
-                                } else if quality.short_lines {
-                                    "Clean mobile pacing ✓"
-                                } else {
-                                    "Tighten opening/lines"
-                                }
-                            )),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(rgb(if quality.over_limit { AC_ERROR } else { TX_SECONDARY }))
-                            .child(count_line),
-                    ),
-            )
-            .child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(rgb(TX_SECONDARY))
-                    .whitespace_normal()
-                    .child(quality.dan_koe.marks()),
-            )
-            .child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(rgb(AC_CYAN))
-                    .whitespace_normal()
-                    .child(match (quality.matched_hook_id, quality.matched_hook_name) {
-                        (Some(id), Some(name)) => {
-                            format!("Ben Chan Hook match: #{id:02} {name} ✓")
-                        }
-                        _ => "Ben Chan Hook: optional — click Hook selector above to frame an opener.".into(),
-                    }),
-            )
-            .child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(rgb(AC_CYAN))
-                    .whitespace_normal()
-                    .child(equation_line),
-            )
-            .child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(rgb(AC_GOLD))
-                    .whitespace_normal()
-                    .child(signal_line),
-            )
-            .child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(rgb(AC_CYAN))
-                    .whitespace_normal()
-                    .child(attention_line),
-            );
-        for tip in &quality.tips {
-            coach = coach.child(
-                div()
-                    .text_size(px(12.0))
-                    .whitespace_normal()
-                    .text_color(rgb(
-                        if tip.contains("bracketed")
-                            || tip.contains("exceeds")
-                            || tip.contains("short")
-                        {
-                            AC_GOLD
-                        } else {
-                            TX_SECONDARY
-                        },
-                    ))
-                    .child(format!("• {tip}")),
-            );
-        }
-
-        let publish_label = if s.publishing {
-            "Publishing…"
-        } else if s.confirm_publish {
-            "Confirm Publish Now →"
-        } else if is_thread {
-            "Publish Thread to X"
-        } else {
-            "Publish to X"
-        };
-
-        let publish_row = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_between()
-            .gap(px(8.0))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(px(8.0))
-                    .child(button(
-                        "studio-media-pick",
-                        if s.media.is_empty() {
-                            "Attach Images".into()
-                        } else {
-                            format!("Images ({})", s.media.len())
-                        },
-                        !s.media.is_empty(),
-                        cx.listener(|this, _, _, cx| {
-                            this.studio_pick_images(cx);
-                        }),
-                    ))
-                    .children((!s.media.is_empty()).then(|| {
-                        button(
-                            "studio-media-clear",
-                            "Clear img",
-                            false,
-                            cx.listener(|this, _, _, cx| {
-                                this.studio.media.clear();
-                                cx.notify();
-                            }),
-                        )
-                    }))
-                    .child(button(
-                        "studio-save-draft",
-                        "Save to Drafts",
-                        false,
-                        cx.listener(|this, _, _, cx| {
-                            this.studio_save_draft(cx);
-                        }),
-                    ))
-                    .child(button(
-                        "studio-copy",
-                        "Copy",
-                        false,
-                        cx.listener(|this, _, _, cx| {
-                            let text = this.studio.editor.text.clone();
-                            this.copy_text(&text, cx);
-                            this.studio.status = termy_x::trends_desk::copied_mark().into();
-                            cx.notify();
-                        }),
-                    )),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(px(8.0))
-                    .children(s.confirm_publish.then(|| {
-                        button(
-                            "studio-publish-cancel",
-                            "Cancel",
-                            false,
-                            cx.listener(|this, _, _, cx| {
-                                this.studio.confirm_publish = false;
-                                this.studio.status =
-                                    "Publish cancelled. Nothing was posted.".into();
-                                cx.notify();
-                            }),
-                        )
-                    }))
-                    .child(
-                        div()
-                            .id("studio-publish-btn")
-                            .px(px(16.0))
-                            .py(px(8.0))
-                            .rounded(px(8.0))
-                            .bg(rgb(if s.confirm_publish { AC_GOLD } else { AC_CYAN }))
-                            .text_size(px(14.0))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(TX_INVERSE))
-                            .cursor_pointer()
-                            .child(publish_label)
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, cx| {
-                                    this.studio_publish_click(cx);
-                                    cx.stop_propagation();
-                                }),
-                            ),
-                    ),
-            );
-
-        let audience_line = {
-            let map_line = if self.dk.map.point_a.is_empty() && self.dk.map.point_b.is_empty() {
-                "Tip: Fill Content Map (Point A → Point B) so Studio tailors every post to your audience.".to_string()
-            } else {
-                format!(
-                    "Audience: {}  →  {}",
-                    studio_clip(&self.dk.map.point_a, 42),
-                    studio_clip(&self.dk.map.point_b, 42)
-                )
-            };
-            let person = self.op.book.audience.trim();
-            if person.is_empty() {
-                map_line
-            } else {
-                format!(
-                    "{map_line}  ·  Equation reader: {}",
-                    studio_clip(person, 48)
-                )
-            }
-        };
-
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(10.0))
-            .child(
-                div()
-                    .text_size(px(16.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(AC_CYAN))
-                    .child("Create Post · X Growth Studio"),
-            )
-            .child(
-                div()
-                    .text_size(px(12.0))
-                    .text_color(rgb(TX_SECONDARY))
-                    .whitespace_normal()
-                    .child(audience_line),
-            )
-            .children((!s.status.is_empty()).then(|| {
-                div()
-                    .p(px(8.0))
-                    .rounded(px(8.0))
-                    .bg(rgb(BG_ACTIVE))
-                    .text_size(px(13.0))
-                    .text_color(rgb(AC_GOLD))
-                    .whitespace_normal()
-                    .child(s.status.clone())
-            }))
-            .children(s.published_url.as_ref().map(|url| {
-                let open_url = url.clone();
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(rgb(AC_OK))
-                            .child(format!("Live: {url}")),
-                    )
-                    .child(button(
-                        "studio-open-live",
-                        "Open post",
-                        false,
-                        cx.listener(move |_, _, _, _| {
-                            let _ = webbrowser::open(&open_url);
-                        }),
-                    ))
-                    .into_any_element()
-            }))
-            .child(
-                section_box()
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(TX_PRIMARY))
-                            .child("1. Idea & Angle"),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(px(6.0))
-                            .child(self.field_chip(
-                                "studio-topic",
-                                "Topic",
-                                &s.topic,
-                                Field::StudioTopic,
-                                cx,
-                            ))
-                            .child(self.field_chip(
-                                "studio-idea",
-                                "Core idea",
-                                &s.idea,
-                                Field::StudioIdea,
-                                cx,
-                            ))
-                            .child(self.field_chip(
-                                "studio-notes",
-                                "Proof / Notes",
-                                &s.notes,
-                                Field::StudioNotes,
-                                cx,
-                            )),
-                    )
-                    .children((!s.quote_url.trim().is_empty()).then(|| {
-                        div()
-                            .text_size(px(11.0))
-                            .text_color(rgb(AC_CYAN))
-                            .child(format!("Quoting / referencing: {}", s.quote_url))
-                    })),
-            )
-            .child(
-                section_box()
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(TX_PRIMARY))
-                            .child("2. X Method, Hook & Packaging"),
-                    )
-                    .child(method_row)
-                    .child(
-                        div()
-                            .text_size(px(11.0))
-                            .text_color(rgb(TX_SECONDARY))
-                            .whitespace_normal()
-                            .child(format!("{}", s.method.short_help())),
-                    )
-                    .child(tone_row)
-                    .children(s.hook_id.and_then(hook_by_id).map(|h| {
-                        div()
-                            .text_size(px(11.0))
-                            .text_color(rgb(AC_GOLD))
-                            .whitespace_normal()
-                            .child(format!(
-                                "Hook #{:02} ({}) template: {}",
-                                h.id, h.name, h.template
-                            ))
-                    }))
-                    .child(gen_row),
-            )
-            .child(
-                section_box()
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(TX_PRIMARY))
-                            .child("3. Edit, Check & Publish"),
-                    )
-                    .child(variant_bar)
-                    .child(editor_box)
-                    .child(coach)
-                    .child(publish_row),
-            )
-            .into_any_element()
     }
 
     pub fn is_focused(&self, window: &gpui_kit::Window) -> bool {

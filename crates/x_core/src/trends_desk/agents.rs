@@ -270,22 +270,30 @@ pub fn tone_instruction(tone: &str) -> &'static str {
 }
 
 pub fn reply_prompt(author: &str, tweet: &str, tone: &str) -> String {
-    let prompt = format!(
-        "Tone: {tone}\n{}\nAuthor: @{author}\nPost:\n{tweet}\n\nWrite exactly 3 replies a person would post on X. They must differ in approach and voice:\n(a) a sharp witty or funny one-liner that is actually funny\n(b) a smart add-on with a concrete fact or angle drawn from the tweet itself\n(c) a bold contrarian or spicy take\nEach one under 280 characters. Casual human voice. Do not start with Agree, Question:, or Contrarian:. Use specifics from the post. No generic filler, no hashtags, no emoji spam. Separate them with a line containing only ---. Output only the 3 replies.",
+    let mut prompt = format!(
+        "Tone: {tone}\n{}\nAuthor: @{author}\nPost:\n{tweet}\n\nWrite exactly 3 genuinely different X replies in the requested {tone} tone using distinct angles:\n(a) punchy immediate reaction or sharp contrarian tension on line 1 (<= 12 words first line)\n(b) concrete detail, missed edge case, or workflow mechanism tied directly to the post\n(c) crisp peer angle or focused follow-up question that makes @{author} want to reply back\nEach one under 280 characters. Casual human voice. Do not start with Agree, Question:, or Contrarian:. Use specifics from the post. No generic filler, no hashtags, no emoji spam. Separate them with a line containing only ---. Output only the 3 replies.",
         tone_instruction(tone),
     );
-    let prompt = format!("{prompt}\n{}", super::growth::GOLDEN_REPLY_RULES);
-    let prompt = match super::take_steer::active_analysis_block() {
-        Some(briefing) => format!("{prompt}\n{briefing}"),
-        None => prompt,
-    };
-    match super::viral_hooks::active_take_hook() {
-        Some(hook) => format!(
-            "{prompt}\n{}\nNever invent personal metrics or fake stories.",
-            super::viral_hooks::reply_hook_hint(hook)
-        ),
-        None => format!("{prompt}\nNever invent personal metrics or fake stories."),
+    prompt.push('\n');
+    prompt.push_str(super::growth::GOLDEN_REPLY_RULES);
+    if let Some(briefing) = super::take_steer::active_analysis_block() {
+        prompt.push('\n');
+        prompt.push_str(&briefing);
     }
+    if let Some(hook) = super::viral_hooks::active_take_hook() {
+        prompt.push('\n');
+        prompt.push_str(&super::viral_hooks::reply_hook_hint(hook));
+    }
+    if let Some(fmt) = super::formats::active_take_format() {
+        prompt.push('\n');
+        prompt.push_str(&super::formats::reply_format_hint(fmt));
+    }
+    let reply_ctx = super::viral_formats::active_reply_context()
+        .unwrap_or_else(|| super::viral_formats::reply_rules_block(tone, None, 0, 0, false));
+    prompt.push('\n');
+    prompt.push_str(&reply_ctx);
+    prompt.push_str("\nNever invent personal metrics or fake stories.");
+    prompt
 }
 
 /// Word overlap. Above this, two replies are the same joke in different clothes.
@@ -786,7 +794,7 @@ fn read_user_env_raw(name: &str) -> Option<String> {
             .args(["query", r"HKCU\Environment", "/v", name])
             .output()
             .ok()?;
-        return Some(String::from_utf8_lossy(&output.stdout).to_string());
+        Some(String::from_utf8_lossy(&output.stdout).to_string())
     }
     #[cfg(not(windows))]
     {

@@ -121,9 +121,18 @@ pub fn cli_take_prompt(author: &str, tweet: &str, tone: &str) -> String {
             )
         },
     );
+    let fmt_hint = super::formats::active_take_format().map_or_else(String::new, |fmt| {
+        format!(
+            " {} ",
+            super::take_steer::flatten_one_line(&super::formats::reply_format_hint(fmt))
+        )
+    });
+    let window_ctx = super::viral_formats::active_reply_context()
+        .unwrap_or_else(|| super::viral_formats::reply_rules_block(tone, None, 0, 0, false));
     let head = format!(
-        "Tone {tone}. {guide} {}{briefing}{hook}One X reply under 280 characters. Reply text only. No tools. @{author}: ",
-        super::growth::GOLDEN_REPLY_RULES
+        "Tone {tone}. {guide} {}{briefing}{hook}{fmt_hint}{} One X reply under 280 characters. Reply text only. No tools. @{author}: ",
+        super::growth::GOLDEN_REPLY_RULES,
+        super::take_steer::flatten_one_line(&window_ctx),
     );
     let room = CLI_TAKE_PROMPT_MAX.saturating_sub(head.chars().count());
     let tweet: String = tweet

@@ -656,6 +656,12 @@ pub fn search_args_for(query: &str, limit: usize, sort: &str) -> Vec<String> {
 }
 
 fn rank_topic_posts(posts: Vec<SourcePost>, topic: &Topic, cap: Option<usize>) -> Vec<SourcePost> {
+    if topic.sort == "popular" && posts.iter().any(|post| post.created_at.is_some()) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        return super::viral_formats::rank_posts_for_replies(posts, now, &[], cap);
+    }
     super::rank_fetched_posts(posts, &topic.sort, cap, |post| {
         super::engagement_score(post.likes, post.reposts, post.replies)
     })

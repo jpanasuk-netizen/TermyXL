@@ -119,7 +119,14 @@ impl TrendsDesk {
         let matched = termy_x::trends_desk::filter_posts(&column.view.posts, &self.filter_text);
         let mut rows = apply_filters(&matched, &self.pack.filters, Self::now_unix());
         if self.pack.sort_heat {
-            let order = termy_x::trends_desk::sort_by_heat(&rows, Self::now_unix());
+            let watch: Vec<String> = self
+                .op
+                .book
+                .watchlist
+                .iter()
+                .map(|account| account.handle.clone())
+                .collect();
+            let order = termy_x::trends_desk::sort_ids_for_replies(&rows, Self::now_unix(), &watch);
             rows.sort_by_key(|post| {
                 order
                     .iter()
@@ -128,6 +135,17 @@ impl TrendsDesk {
             });
         }
         rows
+    }
+
+    pub(crate) fn opportunity_for(&self, post: &SourcePost) -> Option<String> {
+        let watch: Vec<String> = self
+            .op
+            .book
+            .watchlist
+            .iter()
+            .map(|account| account.handle.clone())
+            .collect();
+        termy_x::trends_desk::card_opportunity_badge(post, Self::now_unix(), &watch)
     }
 
     pub(crate) fn hud(&self) -> String {

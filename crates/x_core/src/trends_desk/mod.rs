@@ -15,6 +15,7 @@ pub mod db;
 mod desk_cmd;
 mod domain;
 mod fetch;
+pub mod formats;
 mod grok_take;
 mod growth;
 mod hermes_draft;
@@ -28,6 +29,7 @@ mod parse;
 pub mod post_studio;
 mod repost;
 mod retry;
+pub mod rewrite;
 mod sent;
 mod signal_weights;
 mod snap;
@@ -35,6 +37,7 @@ mod store;
 mod take_hist;
 mod take_steer;
 mod takes;
+pub mod viral_formats;
 mod viral_hooks;
 
 pub use agents::{
@@ -95,6 +98,7 @@ pub use fetch::{
     engage_opencli, handoff_draft_to_termy_x, post_reply_opencli, post_tweet_opencli,
     prepare_draft, prepare_draft_file, refuse_unsafe_cli_name, run_topics, search_args,
 };
+pub use formats::{FormatGuard, active_take_format, bind_take_format_for_post, reply_format_hint};
 pub use grok_take::{
     GrokModel, bind_grok_model, bind_grok_stream, parse_grok_models, refresh_grok_models,
     run_grok_prompt, take_cleared_grok_model,
@@ -174,6 +178,14 @@ pub use takes::{
     provider_kind, provider_label, provider_model, resume_takes, retain_grok_jobs, run_take_chain,
     run_take_chain_with, settle_variants, specific_transport_error, take_chain_order, take_spawns,
     takes_halted, verify_status, with_grok_stub,
+};
+pub use viral_formats::{
+    FormatBucket, MixTarget, PASCIO_MIX, ReplyContextGuard, ReplyWindowInfo, STANLEY_FORMATS,
+    STANLEY_REF_LABEL, StanleyFormat, VIBE_OPENER_WORDS, active_reply_context,
+    bind_take_reply_context, card_opportunity_badge, cycle_stanley_format, matches_watchlist,
+    original_post_rules_block, pick_stanley_format, post_age_secs, rank_posts_for_replies,
+    recommend_three_formats, reply_opportunity_score, reply_rules_block, reply_window_multiplier,
+    sort_ids_for_replies, stanley_by_number, stanley_for_bucket, stanley_row_label,
 };
 pub use viral_hooks::{
     HookGuard, VIRAL_HOOKS, ViralHook, active_take_hook, bind_take_hook, bind_take_hook_for_post,

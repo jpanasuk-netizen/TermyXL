@@ -4,11 +4,11 @@ use gpui_kit::{
     Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, px, rgb,
 };
 use termy_x::trends_desk::{
-    BENMATHEW_SOURCE, BENMATHEW_URL, EQUATION, FormatSlot, Guardrails, Presentation, SCALE_LINE,
-    Signal, Triggers, VIBE_URL, WATCHLIST_MIN, angle_line, attention_read, channel_plan,
-    context_line, matching_map_topic, operator_columns_for_width, operator_status, package_report,
-    parse_signal_counts, presentation_read, reference_score, review_split, slop_summary,
-    step_marks, takeaway,
+    BENMATHEW_SOURCE, BENMATHEW_URL, EQUATION, FormatSlot, Guardrails, PASCIO_MIX, Presentation,
+    SCALE_LINE, STANLEY_REF_LABEL, Signal, Triggers, VIBE_URL, WATCHLIST_MIN, angle_line,
+    attention_read, channel_plan, context_line, matching_map_topic, operator_columns_for_width,
+    operator_status, package_report, parse_signal_counts, presentation_read,
+    recommend_three_formats, reference_score, review_split, slop_summary, step_marks, takeaway,
 };
 
 use super::super::design::*;
@@ -220,7 +220,23 @@ impl TrendsDesk {
                 "Video cues, when the piece is video. Your checks, not a measurement.",
             ))
             .child(video)
-            .child(muted(slop_summary(&draft)));
+            .child(muted(slop_summary(&draft)))
+            .child(muted(STANLEY_REF_LABEL));
+        for fmt in recommend_three_formats(&self.settings.focus) {
+            block = block.child(muted(format!(
+                "L92 #{} [{}]: {} — {}",
+                fmt.number,
+                fmt.bucket.label(),
+                fmt.name,
+                fmt.why_it_works
+            )));
+        }
+        let mix_line = PASCIO_MIX
+            .iter()
+            .map(|m| format!("{}% {}", m.share_pct, m.goal))
+            .collect::<Vec<_>>()
+            .join("  ·  ");
+        block = block.child(muted(format!("Pascio mix (L84 ref): {mix_line}")));
         block.into_any_element()
     }
 

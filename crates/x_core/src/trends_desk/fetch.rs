@@ -483,7 +483,8 @@ pub fn post_reply_opencli(
     text: &str,
 ) -> Result<String, String> {
     refuse_unsafe_cli_name(bin)?;
-    let text = text.trim();
+    let normalized_text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let text = normalized_text.trim();
     if text.is_empty() {
         return Err("Write a reply first.".into());
     }
@@ -522,7 +523,12 @@ pub fn post_tweet_opencli(
     refuse_unsafe_cli_name(bin)?;
     let parts: Vec<String> = parts
         .iter()
-        .map(|part| part.trim().to_string())
+        .map(|part| {
+            part.replace("\r\n", "\n")
+                .replace('\r', "\n")
+                .trim()
+                .to_string()
+        })
         .filter(|part| !part.is_empty())
         .collect();
     if parts.is_empty() {

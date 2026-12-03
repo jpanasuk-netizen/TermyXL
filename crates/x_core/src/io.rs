@@ -570,7 +570,55 @@ fn command_for(resolved: &ResolvedProgram, args: &[String]) -> Command {
     }
 }
 
+#[cfg(windows)]
+fn unwrap_npm_node_shim(shim_path: &Path, markers: &[&str]) -> Option<(PathBuf, PathBuf)> {
+    let dir = shim_path.parent()?;
+    let body = std::fs::read_to_string(shim_path).ok()?;
+    let lower = body.to_ascii_lowercase();
+    let mut rel: Option<String> = None;
+    for marker in markers {
+        let needle = marker.to_ascii_lowercase();
+        if let Some(at) = lower.find(&needle) {
+            let after = &body[at + needle.len()..];
+            let quoted = at > 0 && matches!(body.as_bytes()[at - 1], b'"' | b'\'');
+            let token = if quoted {
+                after.split(['"', '\'', '\r', '\n']).next()
+            } else {
+                after.split(['"', '\'', '\r', '\n', ' ', '\t']).next()
+            }
+            .unwrap_or("")
+            .trim();
+            if token.ends_with(".js") && !token.is_empty() {
+                rel = Some(token.replace(['/', '\\'], std::path::MAIN_SEPARATOR_STR));
+                break;
+            }
+        }
+    }
+    let script = dir.join(rel?);
+    if !script.is_file() {
+        return None;
+    }
+    let sibling = dir.join("node.exe");
+    let node = if sibling.is_file() {
+        sibling
+    } else {
+        resolve_with_path("node", std::env::var_os("PATH").as_deref())?.path
+    };
+    Some((node, script))
+}
+
 fn cmd_command(path: &Path, args: &[String]) -> Command {
+    #[cfg(windows)]
+    if let Some((node, script)) =
+        unwrap_npm_node_shim(path, &["%dp0%\\", "%dp0%/", "%~dp0\\", "%~dp0/", "%~dp0"])
+    {
+        // Bypass `cmd.exe /S /C`: `cmd` truncates arguments at the first newline
+        // and expands `%...%` tokens inside multi-line posts and URLs.
+        let mut command = Command::new(node);
+        command.arg(script);
+        command.args(args);
+        return command;
+    }
     let mut command = Command::new(if cfg!(windows) { "cmd.exe" } else { "cmd" });
     command.arg("/D");
     #[cfg(windows)]
@@ -589,6 +637,21 @@ fn cmd_command(path: &Path, args: &[String]) -> Command {
 }
 
 fn powershell_command(path: &Path, args: &[String]) -> Command {
+    #[cfg(windows)]
+    if let Some((node, script)) = unwrap_npm_node_shim(
+        path,
+        &[
+            "$basedir\\",
+            "$basedir/",
+            "$PSScriptRoot\\",
+            "$PSScriptRoot/",
+        ],
+    ) {
+        let mut command = Command::new(node);
+        command.arg(script);
+        command.args(args);
+        return command;
+    }
     let mut command = Command::new(if cfg!(windows) {
         "powershell.exe"
     } else {
@@ -1276,6 +1339,63 @@ mod tests {
             output.stdout,
             output.stderr
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn npm_cmd_shim_unwraps_node_entrypoint_and_preserves_newlines() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = dir
+            .path()
+            .join("node_modules")
+            .join("@jackwener")
+            .join("opencli")
+            .join("dist")
+            .join("src");
+        std::fs::create_dir_all(&entry).unwrap();
+        let main_js = entry.join("main.js");
+        std::fs::write(
+            &main_js,
+            "console.log(JSON.stringify(process.argv.slice(2)));\n",
+        )
+        .unwrap();
+        let cmd = dir.path().join("opencli.cmd");
+        std::fs::write(
+            &cmd,
+            "@ECHO off\r\n\"%_prog%\"  \"%dp0%\\node_modules\\@jackwener\\opencli\\dist\\src\\main.js\" %*\r\n",
+        )
+        .unwrap();
+        let fake_node = dir.path().join("node.exe");
+        std::fs::write(&fake_node, b"MZ").unwrap();
+
+        let (resolved_node, resolved_script) =
+            super::unwrap_npm_node_shim(&cmd, &["%dp0%\\", "%dp0%/", "%~dp0\\", "%~dp0/", "%~dp0"])
+                .expect("npm shim should unwrap to node.exe + main.js");
+        assert_eq!(resolved_node, fake_node);
+        assert_eq!(resolved_script, main_js);
+
+        std::fs::remove_file(&fake_node).unwrap();
+        if resolve_program("node").is_some() {
+            let body = "Line 1 hook.\n\nLine 2 detail.\nLine 3 CTA";
+            let output = SystemRunner
+                .run(
+                    cmd.to_str().unwrap(),
+                    &[
+                        "twitter".into(),
+                        "post".into(),
+                        body.into(),
+                        "--window".into(),
+                        "background".into(),
+                    ],
+                )
+                .expect("unwrapped npm shim runs with real node");
+            assert_eq!(output.status, 0);
+            let parsed: Vec<String> = serde_json::from_str(output.stdout.trim()).unwrap();
+            assert_eq!(
+                parsed,
+                vec!["twitter", "post", body, "--window", "background"]
+            );
+        }
     }
 
     #[test]

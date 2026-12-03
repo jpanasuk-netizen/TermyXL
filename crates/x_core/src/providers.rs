@@ -2805,15 +2805,16 @@ impl Publisher for OpenCliPublisher {
         let mut previous = reply_to.map(status_url);
         let mut last = String::new();
         for (index, part) in parts.iter().enumerate() {
+            let normalized = part.replace("\r\n", "\n").replace('\r', "\n");
             let mut args = if let Some(target) = &previous {
                 vec![
                     "twitter".into(),
                     "reply".into(),
                     target.clone(),
-                    part.clone(),
+                    normalized.clone(),
                 ]
             } else {
-                vec!["twitter".into(), "post".into(), part.clone()]
+                vec!["twitter".into(), "post".into(), normalized.clone()]
             };
             // Media on the first part only. `twitter post` takes
             // `--images a,b,c` (max 4, validated above), but

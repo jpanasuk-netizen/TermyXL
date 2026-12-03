@@ -109,6 +109,7 @@ impl TrendsDesk {
                 "What this is for: define who you help (Point A → Point B) and your 2–3 core topics so you never stare at a blank box. Pick an idea and click 'Studio →' to draft a ready-to-publish post.",
             ))
             .child(muted(map_status_line(map)))
+            .child(muted(termy_x::trends_desk::context_line(&self.op.book)))
             .children((!self.dk.note.is_empty()).then(|| {
                 div()
                     .text_size(px(13.0))
@@ -376,6 +377,7 @@ impl TrendsDesk {
                 "Posts that got {VIRAL_MULTIPLE:.0}x+ their author's usual engagement (likes + 2×reposts + replies against the median of that author's other posts this desk has seen; the column's median when there are fewer than 2). Save 20-30, then study why each one worked."
             )))
             .child(muted(vault_status_line(vault)))
+            .child(self.operator_outlier_section(cx))
             .children((!self.dk.note.is_empty()).then(|| {
                 div()
                     .text_size(px(13.0))

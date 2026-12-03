@@ -11,6 +11,7 @@ use termy_x::trends_desk::{OpenCliDesk, SourcePost, WINDOW_PAD, parse_status_ref
 
 use crate::trends_desk::{TrendsDesk, button};
 
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum LinkedLoad {
     Loading { url: String },
     Ready { post: SourcePost },
@@ -81,7 +82,7 @@ impl TrendsDesk {
 
     fn clipboard_text(cx: &mut Context<Self>) -> Option<String> {
         let item: ClipboardItem = cx.read_from_clipboard()?;
-        item.text().map(|text| text.to_string())
+        item.text()
     }
 
     /// Ctrl+V with no field focused: a post link in the clipboard opens it.

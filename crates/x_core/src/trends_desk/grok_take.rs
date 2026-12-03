@@ -417,8 +417,7 @@ pub fn refresh_grok_models(root: &Path) -> Vec<GrokModel> {
     let listed = parse_grok_models(&raw);
     if listed.is_empty() {
         return std::fs::read_to_string(root.join("grok-models.txt"))
-            .map(|text| parse_grok_models(&text))
-            .unwrap_or_default();
+            .map_or_else(|_| Vec::new(), |text| parse_grok_models(&text));
     }
     let _ = std::fs::create_dir_all(root);
     let _ = std::fs::write(root.join("grok-models.txt"), raw);

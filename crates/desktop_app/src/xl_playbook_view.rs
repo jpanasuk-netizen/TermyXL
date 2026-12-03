@@ -2,8 +2,8 @@
 //! X, shown as a checklist. Progress saves to the Termy XL data folder.
 
 use gpui_kit::{
-    Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
-    div, px, rgb,
+    Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div,
+    px, rgb,
 };
 use termy_x::trends_desk::{BRAND_PLAYBOOK, playbook_status_line};
 
@@ -26,51 +26,46 @@ impl TrendsDesk {
                 .w_full()
                 .border_color(rgb(if complete { AC_OK } else { BD_FOCUS }))
                 .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(8.0))
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("desk-playbook-head-{step_id}")))
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap(px(8.0))
-                                .cursor_pointer()
-                                .on_mouse_down(
-                                    gpui_kit::MouseButton::Left,
-                                    cx.listener(move |this, _, _, cx| {
-                                        this.dk.open_all_steps = false;
-                                        this.dk.open_step = if this.dk.open_step == Some(step_id) {
-                                            None
-                                        } else {
-                                            Some(step_id)
-                                        };
-                                        cx.notify();
-                                    }),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(15.0))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(if complete { AC_OK } else { AC_CYAN }))
-                                        .child(format!(
-                                            "{} {} {}. {}",
-                                            if complete { "✓" } else { "○" },
-                                            step.index,
-                                            if open { "▾" } else { "▸" },
-                                            step.title
-                                        )),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(12.0))
-                                        .text_color(rgb(TX_SECONDARY))
-                                        .child(format!("{done}/{}", step.actions.len())),
-                                ),
-                        ),
+                    div().flex().flex_row().items_center().gap(px(8.0)).child(
+                        div()
+                            .id(SharedString::from(format!("desk-playbook-head-{step_id}")))
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(8.0))
+                            .cursor_pointer()
+                            .on_mouse_down(
+                                gpui_kit::MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    this.dk.open_all_steps = false;
+                                    this.dk.open_step = if this.dk.open_step == Some(step_id) {
+                                        None
+                                    } else {
+                                        Some(step_id)
+                                    };
+                                    cx.notify();
+                                }),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(15.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(if complete { AC_OK } else { AC_CYAN }))
+                                    .child(format!(
+                                        "{} {} {}. {}",
+                                        if complete { "✓" } else { "○" },
+                                        step.index,
+                                        if open { "▾" } else { "▸" },
+                                        step.title
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(rgb(TX_SECONDARY))
+                                    .child(format!("{done}/{}", step.actions.len())),
+                            ),
+                    ),
                 )
                 .child(muted(step.summary));
             if open {
@@ -105,7 +100,11 @@ impl TrendsDesk {
                                 div()
                                     .text_size(px(13.0))
                                     .whitespace_normal()
-                                    .text_color(rgb(if checked { TX_SECONDARY } else { TX_PRIMARY }))
+                                    .text_color(rgb(if checked {
+                                        TX_SECONDARY
+                                    } else {
+                                        TX_PRIMARY
+                                    }))
                                     .child(action.to_string()),
                             ),
                     );

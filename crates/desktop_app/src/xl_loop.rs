@@ -116,8 +116,7 @@ impl TrendsDesk {
             self.dk.note = "The data folder is read-only. The playbook was not saved.".into();
             return;
         }
-        if let Err(error) =
-            termy_x::trends_desk::save_playbook(&self.data_root, &self.dk.playbook)
+        if let Err(error) = termy_x::trends_desk::save_playbook(&self.data_root, &self.dk.playbook)
         {
             self.dk.note = format!("Playbook save failed: {error}");
         }
@@ -423,6 +422,16 @@ impl TrendsDesk {
                     .child(check.summary()),
             )
             .child(muted(check.marks()))
+            .child(muted(termy_x::trends_desk::presentation_read(text).summary))
+            .child(muted(termy_x::trends_desk::signal_coach_line(
+                text,
+                &self.op.book.guardrails,
+            )))
+            .child(muted(termy_x::trends_desk::attention_summary(
+                text,
+                "",
+                &self.op.book.attention,
+            )))
             .children(tip.map(muted))
             .child(muted(hook_note))
             .child(muted(opener_report(text)))

@@ -29,12 +29,12 @@ pub fn decode_entities(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut i = 0;
     while i < input.len() {
-        if input.as_bytes()[i] == b'&' {
-            if let Some((consumed, ch)) = decode_entity_at(&input[i..]) {
-                out.push(ch);
-                i += consumed;
-                continue;
-            }
+        if input.as_bytes()[i] == b'&'
+            && let Some((consumed, ch)) = decode_entity_at(&input[i..])
+        {
+            out.push(ch);
+            i += consumed;
+            continue;
         }
         let ch = input[i..].chars().next().unwrap_or('\u{fffd}');
         out.push(ch);
@@ -1107,18 +1107,14 @@ pub fn column_from_outcome(outcome: &RunOutcome, cached: Option<&StoredReport>) 
         OutcomeKind::Empty => ColumnView {
             phase: Phase::Empty,
             banner: empty_banner(&outcome.message, cached),
-            posts: cached
-                .map(|report| report.posts.clone())
-                .unwrap_or_default(),
+            posts: cached.map_or(Vec::new(), |report| report.posts.clone()),
             posts_cached: cached.is_some(),
             query: outcome.query.clone(),
         },
         OutcomeKind::Error => ColumnView {
             phase: Phase::Error,
             banner: error_banner(&outcome.message, cached),
-            posts: cached
-                .map(|report| report.posts.clone())
-                .unwrap_or_default(),
+            posts: cached.map_or(Vec::new(), |report| report.posts.clone()),
             posts_cached: cached.is_some(),
             query: outcome.query.clone(),
         },
@@ -1179,6 +1175,7 @@ pub enum Surface {
     ContentMap,
     Vault,
     Playbook,
+    Operator,
     Settings,
 }
 
@@ -1192,6 +1189,7 @@ pub enum Nav {
     ContentMap,
     Vault,
     Playbook,
+    Operator,
     Settings,
 }
 
@@ -1212,6 +1210,7 @@ pub fn surface_after_nav(_current: Surface, nav: Nav) -> Surface {
         Nav::ContentMap => Surface::ContentMap,
         Nav::Vault => Surface::Vault,
         Nav::Playbook => Surface::Playbook,
+        Nav::Operator => Surface::Operator,
         Nav::Settings => Surface::Settings,
     }
 }

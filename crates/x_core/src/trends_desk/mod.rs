@@ -5,6 +5,7 @@
 //! write a fixture success. Publishing stays on the existing confirm path.
 
 mod agents;
+mod attention;
 mod autoscroll;
 mod brand_playbook;
 mod cards;
@@ -14,6 +15,7 @@ pub mod db;
 mod desk_cmd;
 mod domain;
 mod fetch;
+pub mod formats;
 mod grok_take;
 mod growth;
 mod hermes_draft;
@@ -21,17 +23,21 @@ mod lifecycle;
 mod linked;
 mod log;
 mod media;
+mod operator;
 mod pack;
 mod parse;
 pub mod post_studio;
 mod repost;
 mod retry;
+pub mod rewrite;
 mod sent;
+mod signal_weights;
 mod snap;
 mod store;
 mod take_hist;
 mod take_steer;
 mod takes;
+pub mod viral_formats;
 mod viral_hooks;
 
 pub use agents::{
@@ -45,10 +51,15 @@ pub use agents::{
     variants_from_draft, vyce_auth, vyce_complete, vyce_direct_auth, vyce_request,
     write_hermes_settings,
 };
+pub use attention::*;
 pub use autoscroll::{
     AutoScroll, DEAD_ZONE, HOLD_MOVE, MARKER_SIZE, PANE_AGENT, PANE_BOARD, PANE_BODY, PANE_FEED,
     PANE_LINK, PANE_ROOT, SPEED_PER_PX, TICK_MS, WHEEL_LINE_PX, clamp_offset, pane_ids,
     wheel_delta,
+};
+pub use brand_playbook::{
+    BRAND_PLAYBOOK, PLAYBOOK_FILE, PlaybookProgress, PlaybookStep, load_playbook, playbook_file,
+    playbook_status_line, save_playbook,
 };
 pub use cards::{
     COMPANION_HEIGHT, COMPANION_WIDTH, DOCK_WIDTH, DRAFTING_PLACEHOLDER, DeskFrame, EditPopout,
@@ -84,9 +95,11 @@ pub use domain::{
 pub use fetch::{
     DESK_PROFILE, DraftPrep, InspectedPost, InspectedReply, OpenCliDesk, SEARCH_TIMEOUT,
     SessionState, SessionStatus, desk_profile, desk_profile_missing, detect_opencli_handle,
-    engage_opencli, handoff_draft_to_termy_x, post_reply_opencli, post_tweet_opencli,
-    prepare_draft, prepare_draft_file, refuse_unsafe_cli_name, run_topics, search_args,
+    engage_opencli, handoff_draft_to_termy_x, normalize_status_target, post_quote_opencli,
+    post_reply_opencli, post_tweet_opencli, prepare_draft, prepare_draft_file,
+    refuse_unsafe_cli_name, run_topics, search_args,
 };
+pub use formats::{FormatGuard, active_take_format, bind_take_format_for_post, reply_format_hint};
 pub use grok_take::{
     GrokModel, bind_grok_model, bind_grok_stream, parse_grok_models, refresh_grok_models,
     run_grok_prompt, take_cleared_grok_model,
@@ -113,27 +126,30 @@ pub use media::{
     media_cache_dir, media_click, play_badge, player_origin, preview_url, quoted_from_post,
     read_cached, tile_grid, write_cached,
 };
+pub use operator::*;
 pub use pack::{
     CardFilter, ComposerRead, DeskKey, HitItem, PAGE_BAR_H, PAGE_BAR_HIT, POSTED_BORDER_PX,
     PackFile, PostFace, ReplyMark, SavedTake, SearchEdit, TakeTone, append_take_draft,
-    apply_filters, card_is_posted, copied_mark, copy_all, copy_entry, delete_draft, desk_key,
-    distinct_variants, flip_variant, format_clock, format_post_time, heat_badge, heat_line,
-    heat_score, hud_line, load_pack, local_offset_secs, new_ids, next_click_reaches,
-    next_refresh_text, next_tone, page_after_key, panel_tone_name, panel_tones, post_button_text,
-    post_log_line, post_reply_label, posts_on_ctrl_enter, provider_drafts, quote_seed,
-    read_composer, refresh_due, refresh_is_search_only, remember_saved_take, remember_take,
-    replied_badge, reply_link, reply_receipt, rewrite_draft, save_pack, saved_drafts_label,
-    search_edit, search_label, search_page_name, sends_on_key, should_auto_refresh, sort_by_heat,
-    status_id,
+    apply_filters, canonical_status_url, card_is_posted, copied_mark, copy_all, copy_entry,
+    delete_draft, desk_key, distinct_variants, flip_variant, format_clock, format_post_time,
+    heat_badge, heat_line, heat_score, hud_line, load_pack, local_offset_secs, new_ids,
+    next_click_reaches, next_refresh_text, next_tone, normalize_status_link, page_after_key,
+    panel_tone_name, panel_tones, post_button_text, post_log_line, post_reply_label,
+    posts_on_ctrl_enter, provider_drafts, quote_seed, read_composer, refresh_due,
+    refresh_is_search_only, remember_saved_take, remember_take, replied_badge, reply_link,
+    reply_receipt, rewrite_draft, save_pack, saved_drafts_label, search_edit, search_label,
+    search_page_name, sends_on_key, should_auto_refresh, sort_by_heat, status_id,
 };
 pub use parse::{
     ParseError, as_post_list, parse_json_blob, posts_from_stdout, unwrap_opencli_data,
 };
+pub use post_studio::*;
 pub use retry::{
     RETRY_BACKOFF, VYCE_RETRYING, bind_retry_notice, flatten_error, is_retryable, retry_result,
     vyce_busy_line,
 };
 pub use sent::{chicago_offset_secs, chicago_ymd, sent_today_and_total};
+pub use signal_weights::*;
 pub use snap::{
     SeenWindow, Snap, SnapSource, WindowRect, WriteGate, XlArea, area_gate, attach_plan,
     clamp_outer, is_termy_x_title, pick_termy_host, snap_beside, snap_tracked, termy_areas,
@@ -164,11 +180,14 @@ pub use takes::{
     run_take_chain_with, settle_variants, specific_transport_error, take_chain_order, take_spawns,
     takes_halted, verify_status, with_grok_stub,
 };
-pub use brand_playbook::{
-    BRAND_PLAYBOOK, PLAYBOOK_FILE, PlaybookProgress, PlaybookStep, load_playbook, playbook_file,
-    playbook_status_line, save_playbook,
+pub use viral_formats::{
+    FormatBucket, MixTarget, PASCIO_MIX, ReplyContextGuard, ReplyWindowInfo, STANLEY_FORMATS,
+    STANLEY_REF_LABEL, StanleyFormat, VIBE_OPENER_WORDS, active_reply_context,
+    bind_take_reply_context, card_opportunity_badge, cycle_stanley_format, matches_watchlist,
+    original_post_rules_block, pick_stanley_format, post_age_secs, rank_posts_for_replies,
+    recommend_three_formats, reply_opportunity_score, reply_rules_block, reply_window_multiplier,
+    sort_ids_for_replies, stanley_by_number, stanley_for_bucket, stanley_row_label,
 };
-pub use post_studio::*;
 pub use viral_hooks::{
     HookGuard, VIRAL_HOOKS, ViralHook, active_take_hook, bind_take_hook, bind_take_hook_for_post,
     hook_by_id, hook_catalog_brief, hook_pattern_report, hook_picks_msg, hook_prompt_line,

@@ -4,7 +4,14 @@
 use super::char_count;
 use super::dankoe::{ContentMap, HookCheck, MapSubtopic, MapTopic, hook_check};
 use super::growth::{SHORT_POST_WORDS, invites_an_answer, word_count};
+use super::signal_weights::{SlopKind, slop_flags};
+use super::viral_formats::{
+    FormatBucket, VIBE_OPENER_WORDS, original_post_rules_block, stanley_by_number,
+};
 use super::viral_hooks::{VIRAL_HOOKS, ViralHook, hook_by_id, match_opening_hook};
+
+/// Standard X single-post limit enforced across Post Studio UI and prompts.
+pub const STUDIO_CHAR_LIMIT: usize = 275;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PostMethod {
@@ -61,13 +68,25 @@ impl PostMethod {
 
     pub fn short_help(self) -> &'static str {
         match self {
-            Self::Auto => "Combines your Content Map audience + strong opening hook + scannable lines.",
-            Self::DanKoe => "Problem or desire opener, curiosity gap, contrast flip, crisp promise, short lines.",
-            Self::Contrarian => "1 sharp belief most people get wrong + concrete reasoning anyone can test.",
-            Self::ShortOpener => "Smidstrup style: under 15 words or a punchy question that sparks real replies.",
-            Self::WinnerRemix => "Keeps the structure/rhythm of a proven winner and rewrites it for your topic.",
+            Self::Auto => {
+                "Combines your Content Map audience + strong opening hook + scannable lines."
+            }
+            Self::DanKoe => {
+                "Problem or desire opener, curiosity gap, contrast flip, crisp promise, short lines."
+            }
+            Self::Contrarian => {
+                "1 sharp belief most people get wrong + concrete reasoning anyone can test."
+            }
+            Self::ShortOpener => {
+                "Smidstrup style: under 15 words or a punchy question that sparks real replies."
+            }
+            Self::WinnerRemix => {
+                "Keeps the structure/rhythm of a proven winner and rewrites it for your topic."
+            }
             Self::QuoteTake => "Sharp commentary built to pair with a source tweet or trend link.",
-            Self::Thread => "3-5 connected tweets separated by --- lines: strong hook, steps, takeaway.",
+            Self::Thread => {
+                "3-5 connected tweets separated by --- lines: strong hook, steps, takeaway."
+            }
         }
     }
 
@@ -90,6 +109,8 @@ pub struct StudioRequest {
     pub focus: String,
     pub reply_as: String,
     pub quote_url: String,
+    pub format_bucket: FormatBucket,
+    pub stanley_format: Option<u16>,
 }
 
 fn push_line(out: &mut Vec<String>, label: &str, value: &str) {
@@ -99,12 +120,61 @@ fn push_line(out: &mut Vec<String>, label: &str, value: &str) {
     }
 }
 
+fn push_handle_line(out: &mut Vec<String>, handle: &str) {
+    let clean = handle.trim().trim_start_matches('@');
+    if !clean.is_empty() {
+        out.push(format!("Creator handle: @{clean}"));
+    }
+}
+
 fn hook_guide(hook_id: Option<u8>) -> Option<String> {
     let hook: &ViralHook = hook_id.and_then(hook_by_id)?;
     Some(format!(
         "Apply Ben Chan Hook {:02} ({} / {}): {} — adapt the opening structure naturally to this topic.",
         hook.id, hook.name, hook.category, hook.template
     ))
+}
+
+fn push_request_context(out: &mut Vec<String>, req: &StudioRequest) {
+    push_line(out, "Author focus/niche", &req.focus);
+    push_handle_line(out, &req.reply_as);
+    if !req.point_a.trim().is_empty() || !req.point_b.trim().is_empty() {
+        out.push(format!(
+            "Audience transformation (Point A -> Point B): {} -> {}",
+            if req.point_a.trim().is_empty() {
+                "where they feel stuck"
+            } else {
+                req.point_a.trim()
+            },
+            if req.point_b.trim().is_empty() {
+                "where they want to get"
+            } else {
+                req.point_b.trim()
+            }
+        ));
+    }
+    push_line(out, "Topic", &req.topic);
+    push_line(out, "Subtopic", &req.subtopic);
+    push_line(out, "Core idea / angle", &req.idea);
+    push_line(out, "User notes / source post", &req.notes);
+    push_line(out, "Quoted URL", &req.quote_url);
+    if req.format_bucket != FormatBucket::Any {
+        push_line(out, "Distribution goal (L92)", req.format_bucket.label());
+    }
+    if let Some(fmt) = req.stanley_format.and_then(stanley_by_number) {
+        out.push(format!(
+            "Selected Stanley L92 Format #{:02} ({}): {}",
+            fmt.number, fmt.name, fmt.pattern
+        ));
+    }
+    if let Some(hg) = hook_guide(req.hook_id) {
+        out.push(hg);
+    }
+}
+
+fn effective_tone(tone: &str) -> &str {
+    let trimmed = tone.trim();
+    if trimmed.is_empty() { "Smart" } else { trimmed }
 }
 
 fn method_rules(method: PostMethod, _is_quote: bool) -> &'static str {
@@ -138,66 +208,101 @@ fn method_rules(method: PostMethod, _is_quote: bool) -> &'static str {
 pub fn studio_post_prompt(req: &StudioRequest) -> String {
     let method = req.method.unwrap_or(PostMethod::Auto);
     let mut context = Vec::new();
-    let tone = if req.tone.trim().is_empty() {
-        "Smart"
+    let tone = effective_tone(&req.tone);
+    push_request_context(&mut context, req);
+    let is_quote = !req.quote_url.trim().is_empty();
+    let rules = method_rules(method, is_quote);
+    let hint = format!("{} {} {}", req.topic, req.idea, req.notes);
+    let museum_rules = original_post_rules_block(
+        req.format_bucket,
+        req.stanley_format,
+        tone,
+        method == PostMethod::Thread,
+        is_quote,
+        &hint,
+    );
+    let tone_extra = if tone.eq_ignore_ascii_case("question") {
+        format!("\nTone rule: {}", super::growth::QUESTION_TONE)
     } else {
-        req.tone.trim()
+        String::new()
     };
-    push_line(&mut context, "Author focus/niche", &req.focus);
-    if !req.point_a.trim().is_empty() || !req.point_b.trim().is_empty() {
-        context.push(format!(
-            "Audience transformation (Point A -> Point B): {} -> {}",
-            if req.point_a.trim().is_empty() {
-                "where they feel stuck"
-            } else {
-                req.point_a.trim()
-            },
-            if req.point_b.trim().is_empty() {
-                "where they want to get"
-            } else {
-                req.point_b.trim()
-            }
-        ));
-    }
-    push_line(&mut context, "Topic", &req.topic);
-    push_line(&mut context, "Subtopic", &req.subtopic);
-    push_line(&mut context, "Core idea", &req.idea);
-    push_line(&mut context, "User notes / source post", &req.notes);
-    push_line(&mut context, "Quoted URL", &req.quote_url);
-    if let Some(hg) = hook_guide(req.hook_id) {
-        context.push(hg);
-    }
-    let rules = method_rules(method, !req.quote_url.trim().is_empty());
+    let shared_guards = "ZERO hashtags unless explicitly requested, ZERO invented metrics, ZERO [x] or [bracketed] placeholders (write cleanly without placeholders), and ZERO meta-prose, preamble, or clarifying questions";
     let output_contract = if method == PostMethod::Thread {
-        "Output ONLY the 3 to 5 tweets of ONE thread, separated by a line containing only ---. Do not label them 'Tweet 1:' or add intro text. Keep each tweet under 260 characters."
+        format!(
+            "Output ONLY the 3 to 5 tweets of ONE thread, separated by a line containing only ---. Do not label them 'Tweet 1:' or add intro text. Keep every tweet <= {STUDIO_CHAR_LIMIT} characters. {shared_guards}."
+        )
     } else if method == PostMethod::ShortOpener {
-        "Write exactly 3 distinct X post options with different angles. Each MUST be under 15 words total (under 280 chars). Output ONLY the 3 posts separated by a line containing only ---. No numbering, no commentary."
+        format!(
+            "Write exactly 3 distinct X post variants with genuinely different claims or tensions. Each MUST be under 15 words total and <= {STUDIO_CHAR_LIMIT} characters. {shared_guards}. Output ONLY the 3 posts separated by a line containing only ---. No numbering, no commentary."
+        )
     } else {
-        "Write exactly 3 distinct X post variations with noticeably different opening hooks (e.g. contrarian opener, observation/contrast opener, story/lesson opener). Each MUST be under 275 characters, mobile-friendly with line breaks, natural human X voice, ZERO hashtags, ZERO invented metrics (if a personal stat would help, use [your metric] or write without fake numbers). Output ONLY the 3 posts separated by a line containing only ---."
+        format!(
+            "Write exactly 3 distinct X post variants using genuinely different mechanisms (Option 1: contrarian or hidden cost, Option 2: bookmarkable steps/checklist/contrast, Option 3: sharp experience or open practitioner question — never 3 rewrites of the same sentence). Each MUST be <= {STUDIO_CHAR_LIMIT} characters, mobile-friendly with line breaks, natural human X voice, {shared_guards}. Output ONLY the 3 posts separated by a line containing only ---."
+        )
     };
 
     format!(
-        "Craft original X posts in a {tone} voice.\n{}\n\nMethod: {}\n{rules}\n{output_contract}",
+        "Craft original X posts in a {tone} voice.\n{}\n\nMethod: {}\n{rules}{tone_extra}\n{museum_rules}{output_contract}",
         context.join("\n"),
         method.label()
     )
 }
 
 pub fn studio_hooks_pack_prompt(req: &StudioRequest) -> String {
+    let method = req.method.unwrap_or(PostMethod::Auto);
     let mut bits = Vec::new();
-    push_line(&mut bits, "Topic", &req.topic);
-    push_line(&mut bits, "Idea", &req.idea);
-    push_line(&mut bits, "Notes", &req.notes);
-    push_line(&mut bits, "Point A", &req.point_a);
-    push_line(&mut bits, "Point B", &req.point_b);
-    let tone = if req.tone.trim().is_empty() {
-        "Smart"
+    push_request_context(&mut bits, req);
+    let tone = effective_tone(&req.tone);
+    let hint = format!("{} {} {}", req.topic, req.idea, req.notes);
+    let museum_rules = original_post_rules_block(
+        req.format_bucket,
+        req.stanley_format,
+        tone,
+        false,
+        !req.quote_url.trim().is_empty(),
+        &hint,
+    );
+    format!(
+        "Apply the Art of Packaging (3 opening hooks per idea) in a {tone} voice.\n{}\n\nMethod: {}\n{museum_rules}Write 3 distinct scroll-stopping X opening lines/short posts (1-3 crisp lines each, line 1 <= 12 words, <= {STUDIO_CHAR_LIMIT} characters each, ZERO hashtags unless explicitly requested, ZERO [x] or [bracketed] placeholders, ZERO fake numbers, and ZERO meta-prose, preamble, or questions). Make Hook 1 problem/curiosity/contrast, Hook 2 bold truth/saveable takeaway, Hook 3 relatable question or short under-15-word punch. Output ONLY the 3 hooks separated by a line containing only ---.",
+        bits.join("\n"),
+        method.label()
+    )
+}
+
+pub fn studio_sharpen_with_request(req: &StudioRequest, draft: &str, is_thread: bool) -> String {
+    let method = req.method.unwrap_or(PostMethod::Auto);
+    let tone = effective_tone(&req.tone);
+    let mut context = Vec::new();
+    push_request_context(&mut context, req);
+    let context_block = if context.is_empty() {
+        String::new()
     } else {
-        req.tone.trim()
+        format!("{}\n\n", context.join("\n"))
+    };
+    let is_thread_mode = is_thread || method == PostMethod::Thread;
+    let hint = format!("{} {} {}", req.topic, req.idea, req.notes);
+    let museum_rules = original_post_rules_block(
+        req.format_bucket,
+        req.stanley_format,
+        tone,
+        is_thread_mode,
+        !req.quote_url.trim().is_empty(),
+        &hint,
+    );
+    let shared_guards = "ZERO hashtags unless explicitly requested, ZERO [x] or [bracketed] placeholders, never invent stats, and ZERO meta-prose, preamble, or clarifying questions";
+    let rule = if is_thread_mode {
+        format!(
+            "Tighten every tweet in this thread while preserving --- separators: cut fluff words, make tweet 1 hook <= 12 words on line 1, keep Data -> Context -> Tension -> Insight -> Action flow and every tweet <= {STUDIO_CHAR_LIMIT} characters, {shared_guards}. Output ONLY the refined thread separated by ---."
+        )
+    } else {
+        format!(
+            "Sharpen this X post into 3 distinct improved variants (<= {STUDIO_CHAR_LIMIT} characters each): make line 1 pass the 0.25s scroll test (<= 12 words), raise Bookmark/Copy-link/Reply value, use crisp mobile whitespace, remove filler words and bait, {shared_guards}. Output ONLY the 3 refined variants separated by a line containing only ---."
+        )
     };
     format!(
-        "Apply the Art of Packaging (3 opening hooks per idea) in a {tone} voice.\n{}\n\nWrite 3 scroll-stopping X opening lines/short posts (1-3 crisp lines each, <= 240 characters, no hashtags, no fake numbers). Make Hook 1 curiosity/contrast, Hook 2 bold truth/lesson, Hook 3 relatable question or short under-15-word punch. Output ONLY the 3 hooks separated by a line containing only ---.",
-        bits.join("\n")
+        "Voice: {tone}\nMethod: {}\n{context_block}{museum_rules}{rule}\n\nDraft:\n{}",
+        method.label(),
+        draft.trim()
     )
 }
 
@@ -207,33 +312,139 @@ pub fn studio_sharpen_prompt(
     is_thread: bool,
     tone: &str,
 ) -> String {
-    let tone = if tone.trim().is_empty() { "Smart" } else { tone.trim() };
-    let rule = if is_thread || method == PostMethod::Thread {
-        "Tighten every tweet in this thread while preserving --- separators: cut fluff words, punch up tweet 1 hook, keep every tweet under 260 characters. Output ONLY the refined thread separated by ---."
-    } else {
-        "Sharpen this X post: make line 1 stop the scroll, use crisp mobile whitespace, remove filler words and hashtags, never invent stats, keep under 275 characters. Output ONLY 3 refined variations separated by a line containing only ---."
+    let req = StudioRequest {
+        method: Some(method),
+        tone: tone.to_string(),
+        ..StudioRequest::default()
     };
-    format!("Voice: {tone}\n{rule}\n\nDraft:\n{}", draft.trim())
+    studio_sharpen_with_request(&req, draft, is_thread)
+}
+
+/// True when a block is the agent talking about the task instead of doing it.
+pub(crate) fn is_narration_part(part: &str) -> bool {
+    let trimmed = part.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if trimmed.contains("```") || trimmed.chars().count() > 400 {
+        return true;
+    }
+    let lower = trimmed.to_ascii_lowercase().replace('’', "'");
+    const OPENERS: [&str; 26] = [
+        "let me ",
+        "i will ",
+        "i'll ",
+        "i'm going to",
+        "i am going to",
+        "wait,",
+        "to write ",
+        "you didn't",
+        "you did not",
+        "could you ",
+        "please provide",
+        "tell me what",
+        "i don't see",
+        "i do not see",
+        "sure, here",
+        "sure, ",
+        "sure!",
+        "okay, ",
+        "ok, ",
+        "here are",
+        "here's the ",
+        "below are",
+        "as an ai",
+        "first, let",
+        "no model available",
+        "openai api rejected",
+    ];
+    if OPENERS.iter().any(|opener| lower.starts_with(opener)) {
+        if lower.starts_with("here's the ") {
+            return [
+                "post",
+                "draft",
+                "variation",
+                "angle",
+                "hook",
+                "option",
+                "version",
+                "tweet",
+            ]
+            .iter()
+            .any(|word| lower.contains(word));
+        }
+        return true;
+    }
+    const MENTIONS: [&str; 8] = [
+        "i'll count",
+        "i will count",
+        "stays under 275",
+        "stay under 275",
+        "no model available",
+        "openai api rejected",
+        "treg: http",
+        "{\"detail\":",
+    ];
+    MENTIONS.iter().any(|needle| lower.contains(needle))
+}
+
+pub fn is_agent_narration(block: &str) -> bool {
+    let trimmed = block.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if trimmed.contains("```") {
+        return true;
+    }
+    split_thread_parts(trimmed)
+        .iter()
+        .any(|part| is_narration_part(part))
+}
+
+fn strip_variant_label_prefix(first: &str) -> Option<&str> {
+    let clean = first
+        .trim()
+        .trim_matches(|ch: char| matches!(ch, '*' | '#' | ' '));
+    let lower = clean.to_ascii_lowercase();
+    let is_label = [
+        "option ",
+        "variation ",
+        "variant ",
+        "angle ",
+        "hook ",
+        "post ",
+        "tweet ",
+    ]
+    .iter()
+    .any(|prefix| lower.starts_with(prefix));
+    if !is_label {
+        return None;
+    }
+    if let Some((head, rest)) = clean.split_once(':')
+        && head.len() <= 24
+    {
+        let rest = rest.trim_start_matches(['*', '#', ' ']);
+        return Some(rest.trim());
+    }
+    if first.trim().len() <= 24 {
+        return Some("");
+    }
+    None
 }
 
 fn clean_variant_block(raw: &str) -> String {
     let trimmed = raw.trim();
-    let trimmed = trimmed
-        .strip_prefix("```")
-        .and_then(|rest| rest.find('\n').map(|idx| &rest[idx + 1..]))
-        .unwrap_or(trimmed);
-    let trimmed = trimmed.strip_suffix("```").unwrap_or(trimmed).trim();
+    if trimmed.contains("```") {
+        return trimmed.to_string();
+    }
     let mut lines: Vec<&str> = trimmed.lines().collect();
-    if let Some(first) = lines.first().copied() {
-        let lower = first.trim().to_ascii_lowercase();
-        let is_prefix = lower.starts_with("option ")
-            || lower.starts_with("variation ")
-            || lower.starts_with("angle ")
-            || lower.starts_with("hook ")
-            || lower.starts_with("post ")
-            || lower.starts_with("tweet ");
-        if is_prefix && (first.trim().ends_with(':') || first.trim().len() <= 20) {
+    if let Some(first) = lines.first().copied()
+        && let Some(rest) = strip_variant_label_prefix(first)
+    {
+        if rest.is_empty() {
             lines.remove(0);
+        } else {
+            lines[0] = rest;
         }
     }
     lines.join("\n").trim().to_string()
@@ -241,12 +452,18 @@ fn clean_variant_block(raw: &str) -> String {
 
 pub fn parse_studio_variants(raw: &str) -> Vec<String> {
     let raw = raw.replace("\r\n", "\n");
+    if raw.contains("```") {
+        return Vec::new();
+    }
     let mut parts: Vec<String> = Vec::new();
     let mut current = Vec::new();
     for line in raw.lines() {
         if line.trim() == "---" {
             let block = clean_variant_block(&current.join("\n"));
-            if !block.is_empty() && !parts.iter().any(|existing| existing == &block) {
+            if !block.is_empty()
+                && !is_agent_narration(&block)
+                && !parts.iter().any(|existing| existing == &block)
+            {
                 parts.push(block);
             }
             current.clear();
@@ -255,13 +472,13 @@ pub fn parse_studio_variants(raw: &str) -> Vec<String> {
         }
     }
     let tail = clean_variant_block(&current.join("\n"));
-    if !tail.is_empty() && !parts.iter().any(|existing| existing == &tail) {
+    if !tail.is_empty()
+        && !is_agent_narration(&tail)
+        && !parts.iter().any(|existing| existing == &tail)
+    {
         parts.push(tail);
     }
-    if parts.is_empty() && !raw.trim().is_empty() {
-        parts.push(clean_variant_block(&raw));
-    }
-    parts.into_iter().take(5).collect()
+    parts.into_iter().take(3).collect()
 }
 
 pub fn split_thread_parts(raw: &str) -> Vec<String> {
@@ -303,9 +520,14 @@ pub struct StudioQuality {
     pub over_limit: bool,
     pub words: usize,
     pub short_opener: bool,
+    pub vibe_short_hook: bool,
     pub invites_reply: bool,
     pub short_lines: bool,
     pub has_brackets: bool,
+    pub has_hashtags: bool,
+    pub has_guardrail_risk: bool,
+    pub guardrail_warning: Option<String>,
+    pub save_ready: bool,
     pub dan_koe: HookCheck,
     pub matched_hook_id: Option<u8>,
     pub matched_hook_name: Option<&'static str>,
@@ -318,10 +540,10 @@ fn contains_placeholder_bracket(text: &str) -> bool {
         match ch {
             '[' => start = Some(idx),
             ']' => {
-                if let Some(s) = start.take() {
-                    if idx.saturating_sub(s) >= 3 {
-                        return true;
-                    }
+                if let Some(s) = start.take()
+                    && idx.saturating_sub(s) >= 2
+                {
+                    return true;
                 }
             }
             '\n' => start = None,
@@ -329,6 +551,24 @@ fn contains_placeholder_bracket(text: &str) -> bool {
         }
     }
     false
+}
+
+fn contains_hashtag(text: &str) -> bool {
+    text.split_whitespace().any(|raw| {
+        let lower = raw.to_ascii_lowercase();
+        if lower.starts_with("http://") || lower.starts_with("https://") {
+            return false;
+        }
+        let cleaned = raw
+            .trim_start_matches(['(', '[', '"', '\''])
+            .trim_end_matches(['.', ',', '!', '?', ';', ':', ')', ']', '"', '\'']);
+        let Some(tag) = cleaned.strip_prefix('#') else {
+            return false;
+        };
+        !tag.is_empty()
+            && tag.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
+            && tag.chars().any(char::is_alphabetic)
+    })
 }
 
 pub fn analyze_post_quality(text: &str, thread: bool) -> StudioQuality {
@@ -342,10 +582,16 @@ pub fn analyze_post_quality(text: &str, thread: bool) -> StudioQuality {
     };
     let part_counts: Vec<usize> = parts_vec.iter().map(|part| char_count(part)).collect();
     let max_part_chars = part_counts.iter().copied().max().unwrap_or(0);
-    let first_part = parts_vec.first().map(String::as_str).unwrap_or(trimmed);
+    let first_part = parts_vec.first().map_or(trimmed, String::as_str);
     let chars = char_count(trimmed);
     let words = word_count(first_part);
+    let first_line = first_part
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("");
+    let first_line_words = word_count(first_line);
     let short_opener = words > 0 && words <= SHORT_POST_WORDS;
+    let vibe_short_hook = first_line_words > 0 && first_line_words <= VIBE_OPENER_WORDS;
     let invites_reply = invites_an_answer(trimmed);
     let dan_koe = hook_check(first_part);
     let matched = match_opening_hook(first_part);
@@ -355,33 +601,66 @@ pub fn analyze_post_quality(text: &str, thread: bool) -> StudioQuality {
         .count();
     let short_lines = first_part.chars().count() <= 140 || line_count >= 2;
     let has_brackets = contains_placeholder_bracket(trimmed);
-    let over_limit = max_part_chars > 280;
+    let has_hashtags = contains_hashtag(trimmed);
+    let flags: Vec<_> = slop_flags(trimmed)
+        .into_iter()
+        .filter(|flag| matches!(flag.kind, SlopKind::EngagementBait | SlopKind::SpamRisk))
+        .collect();
+    let has_guardrail_risk = !flags.is_empty();
+    let guardrail_warning = flags.first().map(|flag| flag.detail.clone());
+    let save_ready = !trimmed.is_empty()
+        && (trimmed.contains("1.")
+            || trimmed.contains("\n- ")
+            || trimmed.contains("->")
+            || trimmed.contains('→')
+            || (thread && parts_vec.len() >= 3));
+    let over_limit = max_part_chars > STUDIO_CHAR_LIMIT;
 
     let mut tips = Vec::new();
     if trimmed.is_empty() {
         tips.push("Pick an angle above or start typing — aim for 1 crisp idea.".into());
     } else {
+        if has_guardrail_risk {
+            tips.push(
+                "Remove engagement bait or spam patterns (Mute -103x / Report -330.5x outweigh Likes)."
+                    .into(),
+            );
+        }
         if has_brackets {
-            tips.push("Replace [bracketed] placeholders with your real details before posting.".into());
+            tips.push(
+                "Replace [bracketed] placeholders with your real details before posting.".into(),
+            );
+        }
+        if has_hashtags {
+            tips.push(
+                "Remove #hashtags unless requested — posts without tags usually read cleaner on X."
+                    .into(),
+            );
+        }
+        if !vibe_short_hook && first_line_words > VIBE_OPENER_WORDS {
+            tips.push(
+                "Line 1 exceeds 12 words — tighten the opener for the 0.25s X scroll test.".into(),
+            );
         }
         if over_limit {
             if thread {
                 tips.push(format!(
-                    "One thread tweet is {max_part_chars}/280 chars — shorten it or add a --- break."
+                    "One thread tweet is {max_part_chars}/{STUDIO_CHAR_LIMIT} chars — shorten it or add a --- break."
                 ));
             } else {
                 tips.push(format!(
-                    "Post is {max_part_chars}/280 chars — trim filler or switch to Thread (3-5)."
+                    "Post is {max_part_chars}/{STUDIO_CHAR_LIMIT} chars — trim filler or switch to Thread (3-5)."
                 ));
             }
         }
         if !short_lines {
             tips.push("Break dense text into 2-4 short mobile lines for easier reading.".into());
         }
-        if !dan_koe.ready() && !invites_reply {
-            if let Some(first_missing) = dan_koe.missing().first() {
-                tips.push(format!("Line 1 tip: {}", first_missing.hint()));
-            }
+        if !dan_koe.ready()
+            && !invites_reply
+            && let Some(first_missing) = dan_koe.missing().first()
+        {
+            tips.push(format!("Line 1 tip: {}", first_missing.hint()));
         }
     }
 
@@ -392,13 +671,89 @@ pub fn analyze_post_quality(text: &str, thread: bool) -> StudioQuality {
         over_limit,
         words,
         short_opener,
+        vibe_short_hook,
         invites_reply,
         short_lines,
         has_brackets,
+        has_hashtags,
+        has_guardrail_risk,
+        guardrail_warning,
+        save_ready,
         dan_koe,
         matched_hook_id: matched.map(|h| h.id),
         matched_hook_name: matched.map(|h| h.name),
         tips,
+    }
+}
+
+pub struct Preflight {
+    pub score: u8,
+    pub verdict: &'static str,
+    pub fixes: Vec<String>,
+}
+
+pub fn preflight_score(q: &StudioQuality) -> Preflight {
+    let mut score: i32 = 100;
+    let mut fixes: Vec<String> = Vec::new();
+    if q.over_limit {
+        score -= 40;
+        fixes.push("Trim to 280 weighted chars".to_string());
+    }
+    if q.has_guardrail_risk {
+        score -= 25;
+        fixes.push(
+            "Remove engagement bait or spam links (Mute -103x / Report -330.5x ref)".to_string(),
+        );
+    }
+    if q.has_brackets {
+        score -= 15;
+        fixes.push("Replace the [placeholders]".to_string());
+    }
+    if q.has_hashtags {
+        score -= 10;
+        fixes.push("Drop the hashtags — they suppress reach".to_string());
+    }
+    if !q.vibe_short_hook {
+        score -= 5;
+        fixes.push("Cut line 1 to <= 12 words for the 0.25s scroll stop".to_string());
+    }
+    if !q.short_opener {
+        score -= 10;
+        fixes.push("Tighten the first line".to_string());
+    }
+    if !q.short_lines {
+        score -= 5;
+        fixes.push("Break long lines for mobile".to_string());
+    }
+    if !q.invites_reply {
+        score -= 5;
+        fixes.push("End with a question or a take people can answer".to_string());
+    }
+    let missing_hooks = q.dan_koe.missing().len();
+    if missing_hooks > 0 {
+        score -= (missing_hooks as i32 * 4).min(12);
+        if let Some(first) = q.dan_koe.missing().first() {
+            fixes.push(first.hint().to_string());
+        }
+    }
+    if q.matched_hook_id.is_some() {
+        score += 5;
+    }
+    if q.save_ready {
+        score += 4;
+    }
+    let score = score.clamp(0, 100) as u8;
+    let verdict = if score >= 80 {
+        "ready to fly"
+    } else if score >= 60 {
+        "close — one pass away"
+    } else {
+        "needs work"
+    };
+    Preflight {
+        score,
+        verdict,
+        fixes,
     }
 }
 
@@ -512,8 +867,8 @@ pub fn hook_row_label(id: Option<u8>) -> String {
 
 pub fn run_plain_prompt_with_provider(
     provider: super::TakeProvider,
-    config: &crate::config::XConfig,
-    http: &dyn crate::io::Http,
+    _config: &crate::config::XConfig,
+    _http: &dyn crate::io::Http,
     prompt: &str,
     job_id: &str,
 ) -> Result<String, String> {
@@ -555,6 +910,7 @@ mod tests {
             focus: "AI".into(),
             reply_as: "Jasper_Black".into(),
             quote_url: "".into(),
+            ..StudioRequest::default()
         };
         let prompt = studio_post_prompt(&req);
         assert!(prompt.contains("Point A -> Point B"));
@@ -627,5 +983,35 @@ mod tests {
         assert!(!starter.point_a.is_empty());
         assert!(!starter.point_b.is_empty());
         assert!(starter.topics.len() >= 2);
+    }
+
+    #[test]
+    fn studio_prompts_and_preflight_use_museum_l92_and_guardrails() {
+        let req = StudioRequest {
+            topic: "Rust tools".into(),
+            idea: "Cut compile-loop guesswork with crisp checks".into(),
+            tone: "Question".into(),
+            format_bucket: FormatBucket::GetSaved,
+            stanley_format: Some(5),
+            ..StudioRequest::default()
+        };
+        let prompt = studio_post_prompt(&req);
+        assert!(prompt.contains("Get Saved"));
+        assert!(prompt.contains("L92 #5"));
+        assert!(prompt.contains("@benmathew"));
+        assert!(prompt.contains("Conversation pull"));
+
+        let bait = analyze_post_quality("Like if you agree! Small prompt tweaks matter.", false);
+        assert!(bait.has_guardrail_risk);
+        let bait_pre = preflight_score(&bait);
+        assert!(bait_pre.fixes.iter().any(|f| f.contains("Mute -103x")));
+
+        let saveable = analyze_post_quality(
+            "Stop prompting in circles.\n\nSteal my 3-step check:\n1. Name the failure\n2. Cut filler\n3. What breaks first?",
+            false,
+        );
+        assert!(saveable.vibe_short_hook);
+        assert!(saveable.save_ready);
+        assert!(preflight_score(&saveable).score > bait_pre.score);
     }
 }

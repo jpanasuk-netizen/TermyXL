@@ -64,8 +64,7 @@ pub fn note_exit_reason(reason: &str) {
 pub fn exit_reason() -> String {
     EXIT_REASON
         .lock()
-        .map(|slot| slot.clone())
-        .unwrap_or_default()
+        .map_or_else(|_| String::new(), |slot| slot.clone())
 }
 
 pub fn install_panic_log(root: &Path) {

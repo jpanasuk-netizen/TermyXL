@@ -61,6 +61,7 @@ Under the Termy config directory (`%APPDATA%\termy` on Windows, `$XDG_CONFIG_HOM
 | `topics.json` | `{ id, name, desc }`. Defaults: law, finance, ai. |
 | `reports/<id>-<unix>.json` | Fresh run only: query, focus, posts, markdown. |
 | `reports/<id>-<unix>.md` | The same markdown. |
+| `viral_equation.json` | Equation profile, channels, watchlist, packages, and Sunday reviews. In the Termy XL data folder. Missing counts stay empty. |
 
 Drafts go to the existing `x-drafts.json` with `source` `trends-desk`. Column ids are short lowercase slugs. A path cannot escape `reports/`.
 

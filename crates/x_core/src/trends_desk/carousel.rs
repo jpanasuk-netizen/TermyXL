@@ -108,20 +108,31 @@ pub const CLI_TAKE_PROMPT_MAX: usize = 2000;
 pub fn cli_take_prompt(author: &str, tweet: &str, tone: &str) -> String {
     let author = author.trim().trim_start_matches('@');
     let guide = super::take_steer::flatten_one_line(super::agents::tone_instruction(tone));
-    let briefing = super::take_steer::active_analysis_block()
-        .map(|block| format!(" {} ", super::take_steer::flatten_one_line(&block)))
-        .unwrap_or_else(|| " ".into());
-    let hook = super::viral_hooks::active_take_hook()
-        .map(|hook| {
+    let briefing = super::take_steer::active_analysis_block().map_or_else(
+        || " ".into(),
+        |block| format!(" {} ", super::take_steer::flatten_one_line(&block)),
+    );
+    let hook = super::viral_hooks::active_take_hook().map_or_else(
+        || " ".into(),
+        |hook| {
             format!(
                 " {} ",
                 super::take_steer::flatten_one_line(&super::viral_hooks::reply_hook_hint(hook))
             )
-        })
-        .unwrap_or_else(|| " ".into());
+        },
+    );
+    let fmt_hint = super::formats::active_take_format().map_or_else(String::new, |fmt| {
+        format!(
+            " {} ",
+            super::take_steer::flatten_one_line(&super::formats::reply_format_hint(fmt))
+        )
+    });
+    let window_ctx = super::viral_formats::active_reply_context()
+        .unwrap_or_else(|| super::viral_formats::reply_rules_block(tone, None, 0, 0, false));
     let head = format!(
-        "Tone {tone}. {guide} {}{briefing}{hook}One X reply under 280 characters. Reply text only. No tools. @{author}: ",
-        super::growth::GOLDEN_REPLY_RULES
+        "Tone {tone}. {guide} {}{briefing}{hook}{fmt_hint}{} One X reply under 280 characters. Reply text only. No tools. @{author}: ",
+        super::growth::GOLDEN_REPLY_RULES,
+        super::take_steer::flatten_one_line(&window_ctx),
     );
     let room = CLI_TAKE_PROMPT_MAX.saturating_sub(head.chars().count());
     let tweet: String = tweet
@@ -217,10 +228,7 @@ mod tests {
             next_providers(TakeProvider::Grok),
             vec![TakeProvider::Agy, TakeProvider::Muse]
         );
-        assert_eq!(
-            next_providers(TakeProvider::Agy),
-            vec![TakeProvider::Muse]
-        );
+        assert_eq!(next_providers(TakeProvider::Agy), vec![TakeProvider::Muse]);
         assert!(!super::super::domain::DeskSettings::default().auto_fallback);
     }
 }

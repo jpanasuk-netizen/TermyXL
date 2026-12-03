@@ -128,7 +128,7 @@ impl OpenCliDesk {
                     name: inner.post.author_name.clone(),
                     text: inner.post.text.clone(),
                     media: inner.post.media_items.clone(),
-                    url: inner.post.url.clone(),
+                    url: inner.post.url,
                 },
                 Err(_) => QuotedTweet {
                     url: format!("https://x.com/i/status/{quoted_id}"),

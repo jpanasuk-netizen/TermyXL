@@ -21,7 +21,8 @@ impl TrendsDesk {
             cx.notify();
             return;
         };
-        let url = row.reply_to.unwrap_or_default();
+        let raw_url = row.reply_to.unwrap_or_default();
+        let url = termy_x::trends_desk::normalize_status_target(&raw_url);
         let text = termy_x::trends_desk::text_to_post(
             if self.list_pick.as_deref() == Some(&format!("draft:{}", row.id))
                 && !self.draft_text.trim().is_empty()
@@ -36,10 +37,17 @@ impl TrendsDesk {
             cx.notify();
             return;
         }
-        let is_reply = url.contains("/status/");
+        let is_quote = url.contains("/status/")
+            && row
+                .tone
+                .as_deref()
+                .is_some_and(|tone| tone.starts_with("Studio · Quote take"));
+        let is_reply = url.contains("/status/") && !is_quote;
         self.draft_busy.insert(id.clone());
         self.draft_errors.remove(&id);
-        self.action_note = if is_reply {
+        self.action_note = if is_quote {
+            "Posting quote tweet…".into()
+        } else if is_reply {
             "Posting reply…".into()
         } else {
             "Publishing post…".into()
@@ -51,7 +59,15 @@ impl TrendsDesk {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    if is_reply {
+                    if is_quote {
+                        termy_x::trends_desk::post_quote_opencli(
+                            &bin,
+                            &termy_x::io::SystemRunner,
+                            &posted_url,
+                            &posted_text,
+                            &[],
+                        )
+                    } else if is_reply {
                         termy_x::trends_desk::post_reply_opencli(
                             &bin,
                             &termy_x::io::SystemRunner,
@@ -73,7 +89,7 @@ impl TrendsDesk {
                 desk.draft_busy.remove(&id);
                 match result {
                     Ok(receipt) => {
-                        let parent = if is_reply {
+                        let parent = if is_reply || is_quote {
                             termy_x::trends_desk::status_id(&url).unwrap_or_default()
                         } else {
                             id.clone()
@@ -84,7 +100,7 @@ impl TrendsDesk {
                         mark.text = text.clone();
                         desk.pack.receipts.push(mark);
                         desk.save_pack_file();
-                        if is_reply && !parent.is_empty() {
+                        if (is_reply || is_quote) && !parent.is_empty() {
                             desk.card_replies.insert(
                                 parent,
                                 termy_x::trends_desk::ReplyPhase::Confirmed {
@@ -327,6 +343,13 @@ impl TrendsDesk {
                 Nav::Playbook,
             ))
             .child(nav_button(
+                "desk-nav-equation",
+                "Equation",
+                current == Surface::Operator,
+                cx,
+                Nav::Operator,
+            ))
+            .child(nav_button(
                 "desk-nav-settings",
                 "Settings",
                 current == Surface::Settings,
@@ -442,7 +465,14 @@ impl TrendsDesk {
             .flex()
             .flex_col()
             .gap(px(8.0))
-            .child(self.reply_note.clone());
+            .child(self.reply_note.clone())
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .whitespace_normal()
+                    .text_color(rgb(0xffe56a))
+                    .child(termy_x::trends_desk::reply_banner()),
+            );
         for post in &self.replies {
             let mut card = div()
                 .p(px(10.0))
@@ -510,6 +540,16 @@ impl TrendsDesk {
                 Field::Draft,
                 cx,
             ))
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .whitespace_normal()
+                    .text_color(rgb(0xffe56a))
+                    .child(termy_x::trends_desk::signal_coach_line(
+                        &self.draft_text,
+                        &self.op.book.guardrails,
+                    )),
+            )
             .child(button(
                 "desk-draft-save-edit",
                 "Save edit",
@@ -825,7 +865,8 @@ impl TrendsDesk {
                             this.settings.every_minutes = next;
                             this.save_pack_file();
                             let _ = this.store.save_settings(&this.settings);
-                            this.action_note = format!("Auto-refresh interval set to every {next} minutes.");
+                            this.action_note =
+                                format!("Auto-refresh interval set to every {next} minutes.");
                             cx.notify();
                         }),
                     )),

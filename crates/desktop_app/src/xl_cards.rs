@@ -287,6 +287,12 @@ impl TrendsDesk {
                     .text_color(rgb(0xffd60a))
                     .child(heat)
             }))
+            .children(self.opportunity_for(post).map(|opp| {
+                div()
+                    .text_size(px(11.0))
+                    .text_color(rgb(0x7af6ff))
+                    .child(opp)
+            }))
             .children(self.vault_badge(post, cx))
             .children((!status.is_empty()).then(|| div().text_size(px(12.0)).child(status)))
             .child(

@@ -83,9 +83,7 @@ pub fn cached_analysis(post_id: &str) -> Option<PostAnalysis> {
 }
 
 pub fn cached_why_popping(post_id: &str) -> String {
-    cached_analysis(post_id)
-        .map(|analysis| why_popping_line(&analysis))
-        .unwrap_or_default()
+    cached_analysis(post_id).map_or(String::new(), |analysis| why_popping_line(&analysis))
 }
 
 fn cache_put(post_id: &str, analysis: PostAnalysis) {
@@ -145,7 +143,7 @@ pub fn analysis_prompt(post: &SourcePost) -> String {
     let author = post.author.trim().trim_start_matches('@');
     let tweet = flatten_one_line(&post.text);
     format!(
-        "Analyze this X post for a reply writer. Use only what is in the post and the real engagement counts. Do not invent numbers or quote replies you were not given. If reply text is missing, infer the likely argument from the post and mark it inferred. Reply with exactly these labels, one per line, short phrases:\nWHY: why it is popular (engagement drivers)\nTOPIC: the topic\nHOOK: the emotional hook\nTENSION: the controversy or tension\nREPLIES: what replies argue about\nOPEN: the angle nobody has taken yet\nAUDIENCE: who it is for\nPOPPING: one line on why it is popping now\nHOOKS: two or three hook ids from this catalog that best fit the post, like 21, 4, 43\nHook catalog: {}\nAuthor: @{author}\nEngagement (real counts): {} likes, {} reposts, {} replies, {} views\nPost: {tweet}",
+        "Analyze this X post for a reply writer aiming to earn an author mutual reply (~28.25x a Like ref) and pass the 0.25s scroll stop. Use only what is in the post and the real engagement counts. Do not invent numbers or quote replies you were not given. If reply text is missing, infer the likely argument from the post and mark it inferred. Reply with exactly these labels, one per line, short phrases:\nWHY: why it is popular (engagement drivers)\nTOPIC: the topic\nHOOK: the emotional hook\nTENSION: the controversy or unstated trade-off\nREPLIES: what replies argue about\nOPEN: the crisp uncrowded angle or edge-case question most likely to make @{author} reply back\nAUDIENCE: who it is for\nPOPPING: one line on why it is popping now\nHOOKS: two or three hook ids from this catalog that best fit the post, like 21, 4, 43\nHook catalog: {}\nAuthor: @{author}\nEngagement (real counts): {} likes, {} reposts, {} replies, {} views\nPost: {tweet}",
         super::viral_hooks::hook_catalog_brief(),
         post.likes,
         post.reposts,

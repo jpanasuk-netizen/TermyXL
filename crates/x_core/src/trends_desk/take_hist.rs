@@ -39,7 +39,7 @@ pub fn begin_tone_replace(
 }
 
 pub fn takes_for_card<'a>(pack: &'a PackFile, card_id: &str) -> &'a [SavedTake] {
-    pack.takes.get(card_id).map(Vec::as_slice).unwrap_or(&[])
+    pack.takes.get(card_id).map_or(&[], Vec::as_slice)
 }
 
 /// Dedupe history by text, keeping the first copy. Used after a tone click

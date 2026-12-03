@@ -14,8 +14,9 @@ use termy_x::io::Http;
 
 use crate::trends_desk::TrendsDesk;
 use termy_x::trends_desk::{
-    ReplyPhase, TakeDraft, TakeProvider, TakeTone, apply_send_result, edit_reply, panel_tone_name,
-    panel_tones, post_reply_opencli, request_send,
+    Guardrails, ReplyPhase, SlopKind, TakeDraft, TakeProvider, TakeTone, apply_send_result,
+    edit_reply, instant_reply_flag, panel_tone_name, panel_tones, post_reply_opencli, reply_shape,
+    request_send, slop_flags,
 };
 
 impl TrendsDesk {
@@ -72,21 +73,46 @@ impl TrendsDesk {
             tools = tools.child(variant_chip(panel_tone_name(tone), index, cx));
         }
         tools = tools.child(self.hook_cycle_chip(cx));
-        tools = tools.child(box_button("desk-spin-post", "Spin → Post", cx, |this, cx| {
-            let Some(id) = this.popout.as_ref().map(|pop| pop.card_id.clone()) else {
-                return;
-            };
-            let seed = this
-                .reply_edit
-                .as_ref()
-                .map(|editor| editor.text.clone())
-                .or_else(|| this.popout.as_ref().map(|pop| pop.draft.clone()))
-                .unwrap_or_default();
-            let post = this.all_posts().find(|post| post.id == id).cloned();
-            if let Some(post) = post {
-                this.open_studio_from_post(&post, false, &seed, cx);
-            }
-        }));
+        tools = tools.child(box_button(
+            "desk-spin-post",
+            "Spin → Post",
+            cx,
+            |this, cx| {
+                let Some(id) = this.popout.as_ref().map(|pop| pop.card_id.clone()) else {
+                    return;
+                };
+                let seed = this
+                    .reply_edit
+                    .as_ref()
+                    .map(|editor| editor.text.clone())
+                    .or_else(|| this.popout.as_ref().map(|pop| pop.draft.clone()))
+                    .unwrap_or_default();
+                let post = this.all_posts().find(|post| post.id == id).cloned();
+                if let Some(post) = post {
+                    this.open_studio_from_post(&post, false, &seed, cx);
+                }
+            },
+        ));
+        tools = tools.child(box_button(
+            "desk-quote-to-write",
+            "Quote → Write",
+            cx,
+            |this, cx| {
+                let Some(id) = this.popout.as_ref().map(|pop| pop.card_id.clone()) else {
+                    return;
+                };
+                let seed = this
+                    .reply_edit
+                    .as_ref()
+                    .map(|editor| editor.text.clone())
+                    .or_else(|| this.popout.as_ref().map(|pop| pop.draft.clone()))
+                    .unwrap_or_default();
+                let post = this.all_posts().find(|post| post.id == id).cloned();
+                if let Some(post) = post {
+                    this.open_studio_from_post(&post, true, &seed, cx);
+                }
+            },
+        ));
         if status.contains("pick another provider") {
             tools = tools.child(box_button("desk-switch-grok", "Grok", cx, |this, cx| {
                 this.choose_provider("grok", cx);
@@ -175,6 +201,51 @@ impl TrendsDesk {
                     .text_color(if over { rgb(0x7a0010) } else { rgb(0x3a0a24) })
                     .child(format!("{count}/280")),
             );
+            let age_u64 = self
+                .all_posts()
+                .find(|post| post.id == pop.card_id)
+                .and_then(|post| {
+                    termy_x::trends_desk::post_age_secs(post, Self::now_unix())
+                        .map(|age| age as u64)
+                });
+            left = left.child(
+                div()
+                    .text_color(rgb(0x3a0a24))
+                    .whitespace_normal()
+                    .child(reply_shape(&shown)),
+            );
+            for flag in slop_flags(&shown)
+                .into_iter()
+                .chain(instant_reply_flag(age_u64))
+            {
+                let color = if matches!(flag.kind, SlopKind::EngagementBait | SlopKind::SpamRisk) {
+                    rgb(0x7a0010)
+                } else {
+                    rgb(0x3a0a24)
+                };
+                left = left.child(
+                    div()
+                        .text_color(color)
+                        .whitespace_normal()
+                        .child(flag.detail),
+                );
+            }
+            let mut asks = div().flex().flex_wrap().gap(px(4.0));
+            for (index, question) in Guardrails::QUESTIONS.iter().enumerate() {
+                let on = self.op.book.guardrails.question(index);
+                asks = asks.child(box_button(
+                    &format!("desk-reply-ask-{index}"),
+                    if on { "Yes" } else { question },
+                    cx,
+                    move |this, cx| {
+                        let next = !this.op.book.guardrails.question(index);
+                        this.op.book.guardrails.set_question(index, next);
+                        this.save_operator_file();
+                        cx.notify();
+                    },
+                ));
+            }
+            left = left.child(asks);
         } else {
             left = left.child(div().text_color(rgb(0x3a0a24)).child("Drafting…"));
         }
@@ -214,7 +285,10 @@ impl TrendsDesk {
             .child(left);
         if post.visible {
             bottom = bottom.child(crate::xl_reply_text::pink_post(
-                post.label, post.enabled, handle, cx,
+                post.label,
+                post.enabled,
+                handle,
+                cx,
             ));
         }
 
@@ -608,7 +682,7 @@ impl TrendsDesk {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let limit = if kind == termy_x::trends_desk::TakeProvider::Grok {
+                    let _limit = if kind == termy_x::trends_desk::TakeProvider::Grok {
                         termy_x::trends_desk::GROK_TAKE_TIMEOUT
                     } else {
                         termy_x::trends_desk::PROBE_TIMEOUT
@@ -730,7 +804,7 @@ impl TrendsDesk {
         );
         let saved = self.settings.take_provider.clone();
         let provider = termy_x::trends_desk::provider_kind(&saved);
-        let mut config = self.config.clone();
+        let config = self.config.clone();
 
         self.ensure_hook_choice(&id);
         let chosen_hook = self.hook_choice;
@@ -746,6 +820,15 @@ impl TrendsDesk {
         };
         self.take_epoch = self.take_epoch.wrapping_add(1);
         let epoch = self.take_epoch;
+        let now_unix = Self::now_unix();
+        let watch_handles: Vec<String> = self
+            .op
+            .book
+            .watchlist
+            .iter()
+            .map(|account| account.handle.clone())
+            .collect();
+        let is_watchlist = termy_x::trends_desk::matches_watchlist(&post.author, &watch_handles);
         if self.take_started.is_none() {
             self.take_started = Some(std::time::Instant::now());
         }
@@ -794,6 +877,17 @@ impl TrendsDesk {
                     &preferred,
                     chosen_hook,
                     &popping_tx,
+                );
+                let (_fmt_guard, fmt_msg) =
+                    termy_x::trends_desk::bind_take_format_for_post(&tone, &[], None);
+                if let Some(msg) = fmt_msg {
+                    let _ = popping_tx.send(msg);
+                }
+                let _reply_ctx = termy_x::trends_desk::bind_take_reply_context(
+                    &post,
+                    is_watchlist,
+                    now_unix,
+                    &tone,
                 );
                 let result = if fallback {
                     termy_x::trends_desk::run_take_fallback(
@@ -869,7 +963,9 @@ impl TrendsDesk {
                 provider: self.settings.take_provider.clone(),
                 tone: tone.to_string(),
             };
-            self.pack.current_takes.insert(id.to_string(), saved.clone());
+            self.pack
+                .current_takes
+                .insert(id.to_string(), saved.clone());
             let now = termy_x::time::unix_now();
             termy_x::trends_desk::db::save_take(&self.data_root, id, &saved, now);
             termy_x::trends_desk::db::save_current(&self.data_root, id, &saved, now);

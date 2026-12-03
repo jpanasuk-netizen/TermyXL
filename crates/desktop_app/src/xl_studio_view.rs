@@ -627,11 +627,45 @@ impl TrendsDesk {
                                 cx,
                             )),
                     )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(8.0))
+                            .child(self.field_chip(
+                                "studio-quote-url",
+                                "Quote URL (optional)",
+                                &s.quote_url,
+                                Field::StudioQuote,
+                                cx,
+                            ))
+                            .children((!s.quote_url.trim().is_empty()).then(|| {
+                                button(
+                                    "studio-quote-clear",
+                                    "Clear quote",
+                                    false,
+                                    cx.listener(|this, _, _, cx| {
+                                        this.studio.quote_url.clear();
+                                        this.studio.confirm_publish = false;
+                                        cx.notify();
+                                    }),
+                                )
+                            })),
+                    )
                     .children((!s.quote_url.trim().is_empty()).then(|| {
                         div()
                             .text_size(px(11.0))
                             .text_color(rgb(AC_CYAN))
-                            .child(format!("Quoting / referencing: {}", s.quote_url))
+                            .child(format!(
+                                "{}: {}",
+                                if s.method == PostMethod::QuoteTake {
+                                    "Publishing as quote tweet of"
+                                } else {
+                                    "Reference link (switch Method to Quote take to quote-tweet)"
+                                },
+                                s.quote_url
+                            ))
                     })),
             )
             .child(

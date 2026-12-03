@@ -50,6 +50,7 @@ pub(crate) enum Field {
     StudioSubtopic,
     StudioIdea,
     StudioNotes,
+    StudioQuote,
     StudioBody,
     OpInput,
 }

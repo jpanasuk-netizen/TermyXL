@@ -280,6 +280,36 @@ pub fn status_id(url: &str) -> Option<String> {
     if id.is_empty() { None } else { Some(id) }
 }
 
+/// Canonical x.com `/status/<id>` URL for X, twitter.com, or TweetDeck links.
+pub fn canonical_status_url(url: &str) -> Option<String> {
+    let id = status_id(url)?;
+    let before_status = url.split("/status/").next().unwrap_or("");
+    let author = before_status
+        .rsplit('/')
+        .find(|segment| !segment.is_empty())
+        .unwrap_or("");
+    let author = author.split(['?', '#']).next().unwrap_or(author);
+    let host = if url.contains("pro.x.com") {
+        format!("https://x.com/{author}")
+    } else {
+        url.split("/status/")
+            .next()
+            .unwrap_or("https://x.com")
+            .split(['?', '#'])
+            .next()
+            .unwrap_or("https://x.com")
+            .trim_end_matches('/')
+            .to_string()
+    };
+    Some(format!("{host}/status/{id}"))
+}
+
+/// Normalize any X or Pro status link to a canonical x.com URL.
+pub fn normalize_status_link(url: &str) -> String {
+    let trimmed = url.trim();
+    canonical_status_url(trimmed).unwrap_or_else(|| trimmed.to_string())
+}
+
 pub fn status_urls(body: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut rest = body;

@@ -8,9 +8,10 @@ use gpui_kit::{Context, KeyDownEvent};
 use termy_x::draft_edit::{Motion, ReplyEditor, ReplyLayout};
 use termy_x::trends_desk::{
     FormatBucket, PostMethod, SourcePost, StudioRequest, Surface, TakeProvider, VaultEntry,
-    analyze_post_quality, detect_opencli_handle, parse_studio_variants, post_tweet_opencli,
-    run_plain_prompt_with_provider, split_thread_parts, studio_hooks_pack_prompt,
-    studio_post_prompt, studio_sharpen_with_request, within_termy_x_config,
+    analyze_post_quality, detect_opencli_handle, normalize_status_target, parse_studio_variants,
+    post_quote_opencli, post_tweet_opencli, run_plain_prompt_with_provider, split_thread_parts,
+    studio_hooks_pack_prompt, studio_post_prompt, studio_sharpen_with_request,
+    within_termy_x_config,
 };
 
 use super::{Field, TrendsDesk};
@@ -443,24 +444,35 @@ impl TrendsDesk {
             cx.notify();
             return;
         }
-        let label =
+        let is_quote =
+            self.studio.method == PostMethod::QuoteTake && !self.studio.quote_url.trim().is_empty();
+        let quote_target = is_quote.then(|| normalize_status_target(&self.studio.quote_url));
+        let label = if is_quote {
             if !self.studio.topic.trim().is_empty() && !self.studio.subtopic.trim().is_empty() {
                 format!(
-                    "Studio · {} › {}",
+                    "Studio · Quote take · {} › {}",
                     self.studio.topic.trim(),
                     self.studio.subtopic.trim()
                 )
             } else {
-                format!("Studio · {}", self.studio.method.label())
-            };
+                "Studio · Quote take".to_string()
+            }
+        } else if !self.studio.topic.trim().is_empty() && !self.studio.subtopic.trim().is_empty() {
+            format!(
+                "Studio · {} › {}",
+                self.studio.topic.trim(),
+                self.studio.subtopic.trim()
+            )
+        } else {
+            format!("Studio · {}", self.studio.method.label())
+        };
         let draft = termy_x::model::Draft {
             id: termy_x::drafts::new_id(),
             text: body,
             tone: Some(label),
             source: "termy-xl-studio".into(),
             created_at: termy_x::drafts::timestamp(),
-            reply_to: (!self.studio.quote_url.trim().is_empty())
-                .then(|| self.studio.quote_url.clone()),
+            reply_to: quote_target,
         };
         let id = draft.id.clone();
         match termy_x::drafts::upsert_drafts(&path, vec![draft]) {
@@ -551,10 +563,44 @@ impl TrendsDesk {
             cx.notify();
             return;
         }
+        let is_quote =
+            self.studio.method == PostMethod::QuoteTake && !self.studio.quote_url.trim().is_empty();
+        let quote_target = if is_quote {
+            let normalized = normalize_status_target(&self.studio.quote_url);
+            if !normalized.contains("/status/") {
+                self.studio.status =
+                    "Quote URL must be a valid X post link (or clear Quote URL to post normally)."
+                        .into();
+                self.studio.confirm_publish = false;
+                cx.notify();
+                return;
+            }
+            if is_thread {
+                self.studio.status =
+                    "Quote tweet sends a single post; remove --- breaks or pick Thread.".into();
+                self.studio.confirm_publish = false;
+                cx.notify();
+                return;
+            }
+            if self.studio.media.len() > 1 {
+                self.studio.status =
+                    "OpenCLI quote tweets support at most 1 image; remove extra image(s).".into();
+                self.studio.confirm_publish = false;
+                cx.notify();
+                return;
+            }
+            Some(normalized)
+        } else {
+            None
+        };
         if !self.studio.confirm_publish {
             self.studio.confirm_publish = true;
             self.studio.status = if quality.has_brackets {
                 "Notice: [bracketed] text detected! Replace placeholders or click 'Confirm Publish Now' if intentional.".into()
+            } else if let Some(target) = &quote_target {
+                format!(
+                    "Ready to quote-tweet {target} via OpenCLI. Click 'Confirm Publish Now' to send live."
+                )
             } else if is_thread {
                 format!(
                     "Ready to post a {}-part thread to X. Click 'Confirm Publish Now' to send.",
@@ -569,19 +615,35 @@ impl TrendsDesk {
         self.studio.confirm_publish = false;
         self.studio.publishing = true;
         self.studio.published_url = None;
-        self.studio.status = "Publishing to X via OpenCLI…".into();
+        self.studio.status = if quote_target.is_some() {
+            "Publishing quote tweet to X via OpenCLI…".into()
+        } else {
+            "Publishing to X via OpenCLI…".into()
+        };
         let parts = if is_thread {
             split_thread_parts(&body)
         } else {
-            vec![body]
+            vec![body.clone()]
         };
         let media = self.studio.media.clone();
         let bin = self.config.opencli_bin.clone();
+        let quote_body = body;
+        let quote_media = media.clone();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    post_tweet_opencli(&bin, &termy_x::io::SystemRunner, &parts, &media)
+                    if let Some(target) = quote_target {
+                        post_quote_opencli(
+                            &bin,
+                            &termy_x::io::SystemRunner,
+                            &target,
+                            &quote_body,
+                            &quote_media,
+                        )
+                    } else {
+                        post_tweet_opencli(&bin, &termy_x::io::SystemRunner, &parts, &media)
+                    }
                 })
                 .await;
             let _ = this.update(cx, |desk, cx| {
@@ -590,6 +652,12 @@ impl TrendsDesk {
                     Ok(receipt) => {
                         let url = termy_x::trends_desk::reply_link(&receipt);
                         desk.studio.published_url = url.clone();
+                        desk.studio.editor = ReplyEditor::new("");
+                        desk.studio.variants.clear();
+                        desk.studio.active_variant = 0;
+                        desk.studio.media.clear();
+                        desk.studio.quote_url.clear();
+                        desk.studio.confirm_publish = false;
                         desk.studio.status = match url {
                             Some(link) => format!("Posted ✓ {link}"),
                             None => "Posted ✓".into(),
@@ -708,6 +776,7 @@ impl TrendsDesk {
             Field::StudioSubtopic => &self.studio.subtopic,
             Field::StudioIdea => &self.studio.idea,
             Field::StudioNotes => &self.studio.notes,
+            Field::StudioQuote => &self.studio.quote_url,
             Field::StudioBody => return None,
             Field::OpInput => &self.op.input,
         })
@@ -738,6 +807,7 @@ impl TrendsDesk {
             Field::StudioSubtopic => &mut self.studio.subtopic,
             Field::StudioIdea => &mut self.studio.idea,
             Field::StudioNotes => &mut self.studio.notes,
+            Field::StudioQuote => &mut self.studio.quote_url,
             Field::StudioBody => return None,
             Field::OpInput => &mut self.op.input,
         })
@@ -749,6 +819,18 @@ impl TrendsDesk {
             self.studio.confirm_publish = false;
             return;
         }
+        if self.surface == Surface::Draft
+            && self
+                .list_pick
+                .as_deref()
+                .is_some_and(|pick| pick.starts_with("draft:"))
+            && let Some(mut editor) = self.reply_edit.clone()
+        {
+            editor.paste(text);
+            self.draft_text = editor.text.clone();
+            self.reply_edit = Some(editor);
+            return;
+        }
         if let Some(field) = self.field
             && let Some(target) = self.active_field_mut(field)
         {
@@ -756,13 +838,10 @@ impl TrendsDesk {
                 .chars()
                 .filter(|ch| *ch != '\r' && *ch != '\n')
                 .collect();
-            let cap: usize = if matches!(
-                field,
-                Field::StudioIdea | Field::StudioNotes | Field::StudioTopic
-            ) {
-                1000
-            } else {
-                240
+            let cap: usize = match field {
+                Field::StudioIdea | Field::StudioNotes | Field::StudioTopic => 1000,
+                Field::StudioQuote => 400,
+                _ => 240,
             };
             let take = cap.saturating_sub(target.chars().count());
             target.extend(clean.chars().take(take));
@@ -865,13 +944,10 @@ impl TrendsDesk {
         let Some(target) = self.active_field_mut(field) else {
             return false;
         };
-        let cap: usize = if matches!(
-            field,
-            Field::StudioIdea | Field::StudioNotes | Field::StudioTopic
-        ) {
-            1000
-        } else {
-            240
+        let cap: usize = match field {
+            Field::StudioIdea | Field::StudioNotes | Field::StudioTopic => 1000,
+            Field::StudioQuote => 400,
+            _ => 240,
         };
         if key == "backspace" {
             target.pop();
